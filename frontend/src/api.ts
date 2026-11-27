@@ -1,5 +1,7 @@
 import type {
+  AuthResponse,
   Bill,
+  ProfileInput,
   Lease,
   LeaseRequest,
   MaintenanceRequest,
@@ -12,6 +14,8 @@ import type {
   Room,
   RoomInput,
   RoomPhoto,
+  StaffCounts,
+  TenantCounts,
   User,
   UserRole,
 } from './types'
@@ -28,18 +32,62 @@ export class ApiError extends Error {
 
 const SERVER_DOWN = 'Cannot reach the server. Make sure the backend is running on port 8080.'
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+// ---- Sign-in token (set by SessionProvider) ----
+
+let authToken: string | null = null
+let onUnauthorized: (() => void) | null = null
+
+export function setAuthToken(token: string | null): void {
+  authToken = token
+}
+
+/** Called when the backend rejects our token (expired, or the account was removed). */
+export function setOnUnauthorized(handler: (() => void) | null): void {
+  onUnauthorized = handler
+}
+
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
+  const headers: Record<string, string> = {}
+  // FormData (file uploads) sets its own multipart Content-Type.
+  if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
+  if (authToken) headers.Authorization = `Bearer ${authToken}`
+
   let res: Response
   try {
     res = await fetch(`/api${path}`, {
       method,
-      // FormData (file uploads) sets its own multipart Content-Type.
-      headers: body === undefined || body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, SERVER_DOWN)
   }
+
+  if (res.status === 401 && authToken) onUnauthorized?.()
+  return res
+}
+
+/** Downloads a protected file (e.g. a payment proof) as a Blob. */
+export async function fetchFile(path: string): Promise<Blob> {
+  const res = await send('GET', path)
+  if (!res.ok) await toError(res)
+  return res.blob()
+}
+
+async function toError(res: Response): Promise<never> {
+  const text = await res.text()
+  let message = `Request failed (${res.status})`
+  try {
+    const data = JSON.parse(text) as { message?: unknown }
+    if (typeof data.message === 'string' && data.message) message = data.message
+  } catch {
+    if (!text && res.status >= 500) message = SERVER_DOWN
+  }
+  throw new ApiError(res.status, message)
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await send(method, path, body)
 
   const text = await res.text()
   let data: unknown
@@ -71,10 +119,19 @@ const put = <T>(path: string, body?: unknown) => request<T>('PUT', path, body)
 const del = (path: string) => request<void>('DELETE', path)
 
 export const api = {
+  counts: {
+    staff: () => get<StaffCounts>('/counts/staff'),
+    tenant: (tenantId: number) => get<TenantCounts>(`/counts/tenant/${tenantId}`),
+  },
   auth: {
-    login: (email: string, password: string, portal: Portal) => post<User>('/auth/login', { email, password, portal }),
-    /** Public tenant sign-up; the backend always assigns the TENANT role. */
-    register: (user: Omit<NewUser, 'role'>) => post<User>('/auth/register', user),
+    login: (email: string, password: string, portal: Portal) =>
+      post<AuthResponse>('/auth/login', { email, password, portal }),
+    /** Public tenant sign-up; the backend always assigns the TENANT role and signs them in. */
+    register: (user: Omit<NewUser, 'role'>) => post<AuthResponse>('/auth/register', user),
+    me: () => get<User>('/auth/me'),
+    updateProfile: (profile: ProfileInput) => put<User>('/auth/me', profile),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      post<void>('/auth/password', { currentPassword, newPassword }),
   },
   users: {
     list: () => get<User[]>('/users'),
@@ -116,11 +173,23 @@ export const api = {
     create: (req: LeaseRequest) => post<Lease>('/lease', req),
     activate: (id: number) => put<Lease>(`/lease/${id}/activate`),
     terminate: (id: number) => put<Lease>(`/lease/${id}/terminate`),
+    /** Extend an active lease to a later end date; the extra monthly bills are added. */
+    renew: (id: number, endDate: string) => put<Lease>(`/lease/${id}/renew`, { endDate }),
   },
   payments: {
     list: () => get<Payment[]>('/payments'),
     byTenant: (tenantId: number) => get<Payment[]>(`/payments/tenant/${tenantId}`),
-    create: (req: PaymentRequest) => post<Payment>('/payments', req),
+    /** Sent as multipart form data so the receipt can be attached. */
+    create: (req: PaymentRequest) => {
+      const form = new FormData()
+      form.append('billId', String(req.billId))
+      form.append('paymentMethod', req.paymentMethod)
+      if (req.referenceNumber) form.append('referenceNumber', req.referenceNumber)
+      if (req.proof) form.append('proof', req.proof)
+      return post<Payment>('/payments', form)
+    },
+    /** The attached receipt (needs the sign-in token, so it is downloaded rather than linked). */
+    proof: (id: number) => fetchFile(`/payments/${id}/proof`),
     confirm: (id: number) => put<Payment>(`/payments/${id}/confirm`),
     fail: (id: number) => put<Payment>(`/payments/${id}/fail`),
   },

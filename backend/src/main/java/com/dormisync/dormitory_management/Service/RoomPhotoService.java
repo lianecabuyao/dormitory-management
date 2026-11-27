@@ -29,7 +29,6 @@ import java.util.UUID;
 public class RoomPhotoService {
     private static final Logger log = LoggerFactory.getLogger(RoomPhotoService.class);
 
-    public static final long MAX_FILE_BYTES = 5L * 1024 * 1024;
     public static final int MAX_PHOTOS_PER_ROOM = 10;
 
     private final RoomPhotoRepository photoRepository;
@@ -67,7 +66,7 @@ public class RoomPhotoService {
         // Check every file before saving any, so a bad file doesn't leave a half-finished upload.
         List<String> extensions = new ArrayList<>();
         for (MultipartFile file : files) {
-            extensions.add(validate(file));
+            extensions.add(FileTypes.check(file, FileTypes.IMAGES, "JPG, PNG and WebP images"));
         }
 
         List<Path> written = new ArrayList<>();
@@ -158,45 +157,6 @@ public class RoomPhotoService {
 
         room.setCoverPhotoUrl(cover == null ? null : cover.getUrl());
         roomRepository.save(room);
-    }
-
-    /** Returns the file extension to use, judged from the file's actual bytes (not its name). */
-    private String validate(MultipartFile file) {
-        if (file.isEmpty()) {
-            throw badRequest("One of the files is empty");
-        }
-        if (file.getSize() > MAX_FILE_BYTES) {
-            throw badRequest("Each photo must be 5 MB or smaller");
-        }
-
-        byte[] head = new byte[12];
-        int read;
-        try (InputStream in = file.getInputStream()) {
-            read = in.readNBytes(head, 0, head.length);
-        } catch (IOException e) {
-            throw badRequest("Could not read the uploaded file");
-        }
-
-        String type = detectImageType(head, read);
-        if (type == null) {
-            throw badRequest("Only JPG, PNG and WebP images are allowed");
-        }
-        return type;
-    }
-
-    private static String detectImageType(byte[] b, int len) {
-        if (len >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
-            return "jpg";
-        }
-        if (len >= 8 && Arrays.equals(Arrays.copyOf(b, 8),
-                new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'})) {
-            return "png";
-        }
-        if (len >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
-                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
-            return "webp";
-        }
-        return null;
     }
 
     private Room findRoom(Long roomId) {

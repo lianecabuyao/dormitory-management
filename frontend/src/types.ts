@@ -42,9 +42,11 @@ export interface Room {
   status: RoomStatus
   /** Main photo, e.g. /uploads/rooms/abc.jpg (null if the room has no photos). */
   coverPhotoUrl: string | null
+  /** Beds held by approved reservations whose tenant hasn't moved in yet (counted by the backend). */
+  heldBeds: number
 }
 
-export type RoomInput = Omit<Room, 'id' | 'coverPhotoUrl'>
+export type RoomInput = Omit<Room, 'id' | 'coverPhotoUrl' | 'heldBeds'>
 
 export interface RoomPhoto {
   id: number
@@ -90,6 +92,8 @@ export interface Payment {
   paymentMethod: string | null
   status: PaymentStatus
   referenceNumber: string | null
+  /** A receipt was attached; download it with api.payments.proof(id). */
+  hasProof: boolean
 }
 
 /** One month of rent for a lease, created automatically with the lease. */
@@ -113,6 +117,8 @@ export interface PaymentRequest {
   billId: number
   paymentMethod: string
   referenceNumber?: string
+  /** Receipt screenshot, photo or PDF. Required for every method except Cash. */
+  proof?: File
 }
 
 export interface MaintenanceRequest {
@@ -131,4 +137,32 @@ export interface MaintenanceRequestInput {
   roomId: number
   title: string
   description: string
+}
+
+/** Sidebar badge numbers for admins and landlords (GET /api/counts/staff). */
+export interface StaffCounts {
+  pendingReservations: number
+  paymentsToConfirm: number
+  newMaintenance: number
+  overdueBills: number
+  leasesReadyForMoveIn: number
+}
+
+/** Sidebar badge numbers for a tenant (GET /api/counts/tenant/{id}). */
+export interface TenantCounts {
+  billsDue: number
+}
+
+/** Returned by sign-in and sign-up. The token is sent with every later request. */
+export interface AuthResponse {
+  token: string
+  expiresAt: string
+  user: User
+}
+
+/** What a user may change about their own account. */
+export interface ProfileInput {
+  firstName: string
+  lastName: string
+  contactNumber: string
 }

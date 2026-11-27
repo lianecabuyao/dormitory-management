@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
+import { AccountPage } from './pages/AccountPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { SignInPage } from './pages/SignInPage'
@@ -71,6 +72,12 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="reservations" element={<ReservationsPage />} />
                 <Route path="users" element={<UsersPage />} />
+              </Route>
+            </Route>
+
+            <Route element={<RequireRole roles={['TENANT', 'ADMIN', 'LANDLORD']} />}>
+              <Route element={<Layout />}>
+                <Route path="account" element={<AccountPage />} />
               </Route>
             </Route>
 

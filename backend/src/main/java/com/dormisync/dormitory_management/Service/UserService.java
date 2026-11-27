@@ -1,5 +1,6 @@
 package com.dormisync.dormitory_management.Service;
 
+import com.dormisync.dormitory_management.Exception.ApiErrors;
 import com.dormisync.dormitory_management.Entity.User;
 import com.dormisync.dormitory_management.Enums.UserRole;
 import com.dormisync.dormitory_management.Repository.UserRepository;
@@ -29,16 +30,16 @@ public class UserService {
     public User getUserById(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+                        ApiErrors.notFound("User not found"));
     }
 
     public User createUser(User user) {
 
         if (userRepository.existsByEmail(user.getEmail())) {
-            throw new RuntimeException("Email already exists");
+            throw ApiErrors.conflict("Email already exists");
         }
         if (user.getPassword() == null || user.getPassword().isBlank()) {
-            throw new RuntimeException("Password is required");
+            throw ApiErrors.badRequest("Password is required");
         }
 
         user.setPassword(passwordEncoder.encode(user.getPassword()));

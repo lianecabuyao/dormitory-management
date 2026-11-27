@@ -9,6 +9,7 @@ import { useAction } from '../../toast'
 import type { Bill, Lease } from '../../types'
 
 const PAYMENT_METHODS = ['Cash', 'GCash', 'Maya', 'Bank transfer', 'Card']
+const MAX_PROOF_MB = 5
 
 export function MyLeasesPage() {
   const user = useCurrentUser()
@@ -171,6 +172,19 @@ function PaymentForm({ bill, onCancel, onDone }: { bill: Bill; onCancel: () => v
   const { run, busy } = useAction()
   const [method, setMethod] = useState(PAYMENT_METHODS[0])
   const [reference, setReference] = useState('')
+  const [proof, setProof] = useState<File | null>(null)
+  const [proofError, setProofError] = useState<string | null>(null)
+  const cash = method === 'Cash'
+
+  const pickProof = (file: File | undefined) => {
+    setProofError(null)
+    if (file && file.size > MAX_PROOF_MB * 1024 * 1024) {
+      setProof(null)
+      setProofError(`"${file.name}" is larger than ${MAX_PROOF_MB} MB.`)
+      return
+    }
+    setProof(file ?? null)
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -180,6 +194,7 @@ function PaymentForm({ bill, onCancel, onDone }: { bill: Bill; onCancel: () => v
           billId: bill.id,
           paymentMethod: method,
           referenceNumber: reference.trim() || undefined,
+          proof: proof ?? undefined,
         }),
       'Payment submitted. It will show as awaiting confirmation until the landlord confirms it.',
     )
@@ -200,11 +215,28 @@ function PaymentForm({ bill, onCancel, onDone }: { bill: Bill; onCancel: () => v
           </select>
         </Field>
         <Field label="Reference number" hint={method === 'Cash' ? 'Optional for cash payments' : 'From your receipt or app'}>
-          <input value={reference} onChange={(e) => setReference(e.target.value)} required={method !== 'Cash'} />
+          <input value={reference} onChange={(e) => setReference(e.target.value)} required={!cash} />
         </Field>
       </div>
+      <Field
+        label={cash ? 'Receipt (optional)' : 'Proof of payment'}
+        hint={
+          proofError ??
+          (cash
+            ? 'A photo of the receipt the landlord gave you, if any.'
+            : 'Screenshot of the transfer or a photo of the receipt. JPG, PNG, WebP or PDF, up to 5 MB.')
+        }
+      >
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp,application/pdf"
+          required={!cash}
+          aria-invalid={Boolean(proofError)}
+          onChange={(e) => pickProof(e.target.files?.[0])}
+        />
+      </Field>
       <div className="row-actions">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="btn btn-primary" disabled={busy || Boolean(proofError)}>
           {busy ? 'Submitting…' : `Submit ${money(bill.amount)} payment`}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onCancel}>

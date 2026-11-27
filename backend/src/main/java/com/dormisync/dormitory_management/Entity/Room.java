@@ -34,6 +34,20 @@ public class Room {
     /** URL of the room's main photo, e.g. /uploads/rooms/abc.jpg. Managed by RoomPhotoService. */
     private String coverPhotoUrl;
 
+    /**
+     * Beds held by approved reservations whose tenant hasn't moved in yet.
+     * Calculated by RoomOccupancyService; nullable so existing rows upgrade cleanly.
+     */
+    private Integer heldBeds;
+
+    public int getHeldBeds() {
+        return heldBeds == null ? 0 : heldBeds;
+    }
+
+    public void setHeldBeds(Integer heldBeds) {
+        this.heldBeds = heldBeds;
+    }
+
     public String getCoverPhotoUrl() {
         return coverPhotoUrl;
     }

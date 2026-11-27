@@ -4,7 +4,7 @@ import { api } from '../api'
 import { Field } from '../components/ui'
 import { homeFor, useSession } from '../session'
 import { useAction } from '../toast'
-import type { Portal, User } from '../types'
+import type { AuthResponse, Portal } from '../types'
 
 const COPY: Record<Portal, { title: string; subtitle: string }> = {
   TENANT: { title: 'Tenant sign in', subtitle: 'Reserve rooms, pay rent and report issues.' },
@@ -23,13 +23,13 @@ export function SignInPage({ portal }: { portal: Portal }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    let signedIn: User | undefined
+    let signedIn: AuthResponse | undefined
     await run(async () => {
       signedIn = await api.auth.login(email.trim(), password, portal)
     })
     if (signedIn) {
       signIn(signedIn)
-      navigate(homeFor(signedIn.role))
+      navigate(homeFor(signedIn.user.role))
     }
   }
 

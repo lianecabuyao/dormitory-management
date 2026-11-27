@@ -2,6 +2,8 @@ package com.dormisync.dormitory_management.Controller;
 
 import com.dormisync.dormitory_management.Entity.User;
 import com.dormisync.dormitory_management.Enums.UserRole;
+import com.dormisync.dormitory_management.Exception.ApiErrors;
+import com.dormisync.dormitory_management.Security.CurrentUser;
 import com.dormisync.dormitory_management.Service.UserService;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,9 +13,11 @@ import java.util.List;
 @RequestMapping("/api/users")
 public class UserController {
     private final UserService userService;
+    private final CurrentUser currentUser;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, CurrentUser currentUser) {
         this.userService = userService;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
@@ -41,6 +45,9 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     public void deleteUser(@PathVariable Long id) {
+        if (id.equals(currentUser.id())) {
+            throw ApiErrors.badRequest("You can't delete your own account");
+        }
         userService.deleteUser(id);
     }
 

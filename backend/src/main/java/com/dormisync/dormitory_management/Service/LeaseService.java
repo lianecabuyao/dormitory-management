@@ -7,35 +7,45 @@ import com.dormisync.dormitory_management.Entity.Room;
 import com.dormisync.dormitory_management.Enums.BillStatus;
 import com.dormisync.dormitory_management.Enums.LeaseStatus;
 import com.dormisync.dormitory_management.Enums.ReservationStatus;
-import com.dormisync.dormitory_management.Enums.RoomStatus;
+import com.dormisync.dormitory_management.Exception.ApiErrors;
 import com.dormisync.dormitory_management.Repository.LeaseRepository;
 import com.dormisync.dormitory_management.Repository.ReservationRepository;
-import com.dormisync.dormitory_management.Repository.RoomRepository;
-import org.springframework.http.HttpStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Lease life cycle:
+ *   PENDING (created, waiting for first month's rent)
+ *     -> ACTIVE (moved in)      -> EXPIRED (end date passed) or TERMINATED (ended early)
+ *     -> EXPIRED / TERMINATED   (never moved in)
+ * Room beds and status are recalculated by RoomOccupancyService after every change.
+ */
 @Service
 public class LeaseService {
+    private static final Logger log = LoggerFactory.getLogger(LeaseService.class);
+    /** Longest lease (or renewed lease) the system accepts, as a sanity check on typos. */
+    private static final int MAX_LEASE_YEARS = 5;
+
     private final LeaseRepository leaseRepository;
     private final ReservationRepository reservationRepository;
-    private final RoomRepository roomRepository;
     private final BillService billService;
+    private final RoomOccupancyService occupancyService;
 
     public LeaseService(
             LeaseRepository leaseRepository,
             ReservationRepository reservationRepository,
-            RoomRepository roomRepository,
-            BillService billService) {
+            BillService billService,
+            RoomOccupancyService occupancyService) {
 
         this.leaseRepository = leaseRepository;
         this.reservationRepository = reservationRepository;
-        this.roomRepository = roomRepository;
         this.billService = billService;
+        this.occupancyService = occupancyService;
     }
 
     public List<Lease> getAllLeases() {
@@ -44,47 +54,45 @@ public class LeaseService {
 
     public Lease getLeaseById(Long id) {
         return leaseRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lease not found"));
+                .orElseThrow(() -> ApiErrors.notFound("Lease not found"));
+    }
+
+    public List<Lease> getLeasesByTenant(Long tenantId) {
+        return leaseRepository.findByTenantId(tenantId);
     }
 
     /** Creates a PENDING lease and its monthly bills. */
     @Transactional
-    public Lease createLease(
-            Long reservationId,
-            LocalDate startDate,
-            LocalDate endDate) {
+    public Lease createLease(Long reservationId, LocalDate startDate, LocalDate endDate) {
 
         if (startDate == null || endDate == null) {
-            throw badRequest("Start date and end date are required");
+            throw ApiErrors.badRequest("Start date and end date are required");
         }
         if (!endDate.isAfter(startDate)) {
-            throw badRequest("End date must be after the start date");
+            throw ApiErrors.badRequest("End date must be after the start date");
+        }
+        if (endDate.isAfter(startDate.plusYears(MAX_LEASE_YEARS))) {
+            throw ApiErrors.badRequest("A lease can be at most " + MAX_LEASE_YEARS + " years long");
         }
 
-        Reservation reservation =
-                reservationRepository.findById(reservationId)
-                        .orElseThrow(() -> new ResponseStatusException(
-                                HttpStatus.NOT_FOUND, "Reservation not found"));
+        Reservation reservation = reservationRepository.findById(reservationId)
+                .orElseThrow(() -> ApiErrors.notFound("Reservation not found"));
 
         if (reservation.getStatus() != ReservationStatus.APPROVED) {
-            throw badRequest("Reservation must be approved first");
+            throw ApiErrors.badRequest("Reservation must be approved first");
         }
 
         if (leaseRepository.findByReservationId(reservationId).isPresent()) {
-            throw badRequest("Lease already exists for this reservation");
+            throw ApiErrors.conflict("Lease already exists for this reservation");
         }
 
         Lease lease = new Lease();
-
         lease.setReservation(reservation);
         lease.setTenant(reservation.getTenant());
         lease.setRoom(reservation.getRoom());
-
         lease.setStartDate(startDate);
         lease.setEndDate(endDate);
-
         lease.setMonthlyRent(reservation.getRoom().getMonthlyRate());
-
         lease.setStatus(LeaseStatus.PENDING);
 
         Lease saved = leaseRepository.save(lease);
@@ -99,73 +107,110 @@ public class LeaseService {
         Lease lease = getLeaseById(id);
 
         if (lease.getStatus() != LeaseStatus.PENDING) {
-            throw badRequest("Only pending leases can be activated");
+            throw ApiErrors.badRequest("Only pending leases can be activated");
+        }
+        if (lease.getEndDate() != null && lease.getEndDate().isBefore(LocalDate.now())) {
+            throw ApiErrors.badRequest("This lease's end date has already passed");
         }
 
         List<Bill> bills = billService.billsFor(lease);
         if (bills.get(0).getStatus() != BillStatus.PAID) {
-            throw badRequest("The first month's rent must be paid and confirmed before the tenant can move in");
+            throw ApiErrors.badRequest("The first month's rent must be paid and confirmed before the tenant can move in");
         }
 
-        Room room = lease.getRoom();
-
+        // This lease's own approved reservation is holding one of the beds, so only
+        // people who already moved in count against the capacity here.
+        Room room = occupancyService.refresh(lease.getRoom());
         if (room.getCurrentOccupants() >= room.getCapacity()) {
-            throw badRequest("Room has reached maximum capacity");
+            throw ApiErrors.badRequest("Room has reached maximum capacity");
         }
 
         lease.setStatus(LeaseStatus.ACTIVE);
+        Lease saved = leaseRepository.save(lease);
 
-        room.setCurrentOccupants(room.getCurrentOccupants() + 1);
-
-        if (room.getCurrentOccupants() >= room.getCapacity()) {
-            room.setStatus(RoomStatus.OCCUPIED);
-        } else {
-            room.setStatus(RoomStatus.AVAILABLE);
-        }
-
-        roomRepository.save(room);
-
-        return leaseRepository.save(lease);
+        occupancyService.refresh(room);
+        return saved;
     }
 
-    /** Move-out (or cancelling a lease before move-in). Months not yet started are cancelled. */
+    /** Move-out before the end date (or cancelling a lease before move-in). Months not yet started are cancelled. */
     @Transactional
     public Lease terminateLease(Long id) {
 
         Lease lease = getLeaseById(id);
-        boolean wasActive = lease.getStatus() == LeaseStatus.ACTIVE;
+        boolean movedIn = lease.getStatus() == LeaseStatus.ACTIVE;
 
-        if (!wasActive && lease.getStatus() != LeaseStatus.PENDING) {
-            throw badRequest("This lease has already ended");
+        if (!movedIn && lease.getStatus() != LeaseStatus.PENDING) {
+            throw ApiErrors.badRequest("This lease has already ended");
         }
 
-        if (wasActive) {
-
-            Room room = lease.getRoom();
-
-            int occupants = Math.max(0, room.getCurrentOccupants() - 1);
-
-            room.setCurrentOccupants(occupants);
-
-            if (occupants < room.getCapacity()) {
-                room.setStatus(RoomStatus.AVAILABLE);
-            }
-
-            roomRepository.save(room);
-        }
-
-        billService.cancelRemainingBills(lease, wasActive);
+        billService.cancelRemainingBills(lease, movedIn);
 
         lease.setStatus(LeaseStatus.TERMINATED);
+        Lease saved = leaseRepository.save(lease);
 
+        occupancyService.refresh(lease.getRoom());
+        return saved;
+    }
+
+    /**
+     * Renewal: extends an active lease to a later end date and adds the extra
+     * monthly bills (at the lease's current monthly rent).
+     */
+    @Transactional
+    public Lease renewLease(Long id, LocalDate newEndDate) {
+
+        Lease lease = getLeaseById(id);
+
+        if (lease.getStatus() != LeaseStatus.ACTIVE) {
+            throw ApiErrors.badRequest("Only active leases can be renewed");
+        }
+        if (newEndDate == null) {
+            throw ApiErrors.badRequest("Choose the new end date");
+        }
+
+        LocalDate currentEnd = lease.getEndDate();
+        if (currentEnd != null && !newEndDate.isAfter(currentEnd)) {
+            throw ApiErrors.badRequest("The new end date must be after the current end date");
+        }
+        if (newEndDate.isAfter(lease.getStartDate().plusYears(MAX_LEASE_YEARS))) {
+            throw ApiErrors.badRequest("A lease can be at most " + MAX_LEASE_YEARS + " years long in total");
+        }
+
+        billService.extendBills(lease, newEndDate);
+
+        lease.setEndDate(newEndDate);
         return leaseRepository.save(lease);
     }
 
-    public List<Lease> getLeasesByTenant(Long tenantId) {
-        return leaseRepository.findByTenantId(tenantId);
-    }
+    /**
+     * Daily job (see LeaseExpiryJob): leases whose end date has passed become EXPIRED.
+     * A tenant who moved in frees their bed; unpaid months stay owed. A lease that
+     * never started (still PENDING) has its unpaid months cancelled.
+     */
+    @Transactional
+    public int expireEndedLeases() {
+        LocalDate today = LocalDate.now();
+        int expired = 0;
 
-    private static ResponseStatusException badRequest(String message) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        for (LeaseStatus status : List.of(LeaseStatus.ACTIVE, LeaseStatus.PENDING)) {
+            for (Lease lease : leaseRepository.findByStatus(status)) {
+                if (lease.getEndDate() == null || !lease.getEndDate().isBefore(today)) {
+                    continue;
+                }
+
+                if (status == LeaseStatus.PENDING) {
+                    billService.cancelRemainingBills(lease, false);
+                }
+
+                lease.setStatus(LeaseStatus.EXPIRED);
+                leaseRepository.save(lease);
+                occupancyService.refresh(lease.getRoom());
+                expired++;
+                log.info("Lease {} for room {} expired (ended {}).",
+                        lease.getId(), lease.getRoom().getRoomNumber(), lease.getEndDate());
+            }
+        }
+
+        return expired;
     }
 }

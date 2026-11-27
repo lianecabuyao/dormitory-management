@@ -37,3 +37,10 @@ export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[] = []
 
   return { data, error, loading, reload }
 }
+
+/** Fired after any successful change (see useAction) so things like sidebar badges can refresh. */
+export const DATA_CHANGED_EVENT = 'dormisync:data-changed'
+
+export function notifyDataChanged(): void {
+  window.dispatchEvent(new Event(DATA_CHANGED_EVENT))
+}

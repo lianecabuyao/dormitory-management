@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../../api'
+import { ProofButton } from '../../components/ProofButton'
 import { ListState, PageHeader, StatusBadge, Tabs } from '../../components/ui'
 import { billLabel, dateTime, fullName, money } from '../../format'
 import { useLoad } from '../../hooks'
@@ -46,6 +47,7 @@ export function PaymentsPage() {
                     <th className="num">Amount</th>
                     <th>Method</th>
                     <th>Reference</th>
+                    <th>Receipt</th>
                     <th>Date</th>
                     <th>Status</th>
                     <th />
@@ -62,6 +64,9 @@ export function PaymentsPage() {
                       <td className="num">{money(p.amount)}</td>
                       <td>{p.paymentMethod ?? '—'}</td>
                       <td className="mono">{p.referenceNumber ?? '—'}</td>
+                      <td>
+                        <ProofButton payment={p} />
+                      </td>
                       <td>{dateTime(p.paymentDate)}</td>
                       <td>
                         <StatusBadge status={p.status} />

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
+import { ProofButton } from '../../components/ProofButton'
 import { ListState, PageHeader, StatusBadge } from '../../components/ui'
 import { billLabel, dateTime, money } from '../../format'
 import { useLoad } from '../../hooks'
@@ -34,6 +35,7 @@ export function MyPaymentsPage() {
                   <th className="num">Amount</th>
                   <th>Method</th>
                   <th>Reference</th>
+                  <th>Receipt</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -48,6 +50,9 @@ export function MyPaymentsPage() {
                       <td className="num">{money(p.amount)}</td>
                       <td>{p.paymentMethod ?? '—'}</td>
                       <td className="mono">{p.referenceNumber ?? '—'}</td>
+                      <td>
+                        <ProofButton payment={p} />
+                      </td>
                       <td>
                         <StatusBadge status={p.status} />
                       </td>

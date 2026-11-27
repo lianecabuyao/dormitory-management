@@ -4,7 +4,7 @@ import { api } from '../api'
 import { Field } from '../components/ui'
 import { homeFor, useSession } from '../session'
 import { useAction } from '../toast'
-import type { User } from '../types'
+import type { AuthResponse } from '../types'
 
 export function RegisterPage() {
   const { signIn } = useSession()
@@ -16,13 +16,13 @@ export function RegisterPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    let created: User | undefined
+    let created: AuthResponse | undefined
     const ok = await run(async () => {
       created = await api.auth.register(form)
     }, 'Account created. Welcome!')
     if (ok && created) {
       signIn(created)
-      navigate(homeFor(created.role))
+      navigate(homeFor(created.user.role))
     }
   }
 
@@ -54,7 +54,7 @@ export function RegisterPage() {
           {busy ? 'Creating account…' : 'Create account'}
         </button>
         <p className="muted small center">
-          Already registered? <Link to="/login">Choose your account</Link>
+          Already registered? <Link to="/login">Sign in</Link>
         </p>
       </form>
     </div>

@@ -64,7 +64,8 @@ export function BrowseRoomsPage() {
         {(list) => (
           <div className="room-grid">
             {list.map((room) => {
-              const free = room.capacity - room.currentOccupants
+              // Beds held by approved reservations are taken too.
+              const free = room.capacity - room.currentOccupants - room.heldBeds
               const thisOne = openReservation?.room.id === room.id
               return (
                 <article key={room.id} className="room-card">

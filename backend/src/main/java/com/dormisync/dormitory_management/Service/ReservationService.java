@@ -1,5 +1,6 @@
 package com.dormisync.dormitory_management.Service;
 
+import com.dormisync.dormitory_management.Exception.ApiErrors;
 import com.dormisync.dormitory_management.Entity.Reservation;
 import com.dormisync.dormitory_management.Entity.Room;
 import com.dormisync.dormitory_management.Entity.User;
@@ -24,17 +25,20 @@ public class ReservationService {
     private final UserRepository userRepository;
     private final RoomRepository roomRepository;
     private final LeaseRepository leaseRepository;
+    private final RoomOccupancyService occupancyService;
 
     public ReservationService(
             ReservationRepository reservationRepository,
             UserRepository userRepository,
             RoomRepository roomRepository,
-            LeaseRepository leaseRepository) {
+            LeaseRepository leaseRepository,
+            RoomOccupancyService occupancyService) {
 
         this.reservationRepository = reservationRepository;
         this.userRepository = userRepository;
         this.roomRepository = roomRepository;
         this.leaseRepository = leaseRepository;
+        this.occupancyService = occupancyService;
     }
 
     public List<Reservation> getAllReservations() {
@@ -44,7 +48,7 @@ public class ReservationService {
     public Reservation getReservationById(Long id) {
         return reservationRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException("Reservation not found"));
+                        ApiErrors.notFound("Reservation not found"));
     }
 
     public Reservation createReservation(
@@ -53,16 +57,14 @@ public class ReservationService {
 
         User tenant = userRepository.findById(tenantId)
                 .orElseThrow(() ->
-                        new RuntimeException("Tenant not found"));
+                        ApiErrors.notFound("Tenant not found"));
 
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() ->
-                        new RuntimeException("Room not found"));
+                        ApiErrors.notFound("Room not found"));
 
         if (tenant.getRole() != UserRole.TENANT) {
-            throw new RuntimeException(
-                    "Only tenants can create reservations"
-            );
+            throw ApiErrors.badRequest("Only tenants can create reservations");
         }
 
         // One room per tenant: no new reservation while they have a lease or a reservation in progress.
@@ -82,16 +84,14 @@ public class ReservationService {
                     "You already have a reservation in progress. Cancel it first to reserve a different room.");
         }
 
-        if (room.getStatus() != RoomStatus.AVAILABLE) {
-            throw new RuntimeException(
-                    "Room is not available"
-            );
+        room = occupancyService.refresh(room);
+
+        if (room.getStatus() == RoomStatus.MAINTENANCE) {
+            throw ApiErrors.badRequest("This room is under maintenance and can't be reserved right now");
         }
 
-        if (room.getCurrentOccupants() >= room.getCapacity()) {
-            throw new RuntimeException(
-                    "Room is already full"
-            );
+        if (occupancyService.freeBeds(room) <= 0) {
+            throw ApiErrors.badRequest("Room is already full");
         }
 
         Reservation reservation = new Reservation();
@@ -109,32 +109,22 @@ public class ReservationService {
         Reservation reservation = getReservationById(id);
 
         if (reservation.getStatus() != ReservationStatus.PENDING) {
-            throw new RuntimeException(
-                    "Only pending reservations can be approved"
-            );
+            throw ApiErrors.badRequest("Only pending reservations can be approved");
         }
 
-        Room room = reservation.getRoom();
+        // Approving holds a bed, so there must be one that nobody lives in or holds already.
+        Room room = occupancyService.refresh(reservation.getRoom());
 
-        if (room.getCurrentOccupants() >= room.getCapacity()) {
-            throw new RuntimeException(
-                    "Room is already full"
-            );
+        if (occupancyService.freeBeds(room) <= 0) {
+            throw ApiErrors.badRequest("No free beds left in room " + room.getRoomNumber()
+                    + ". Other approved tenants are already holding them.");
         }
 
         reservation.setStatus(ReservationStatus.APPROVED);
+        Reservation saved = reservationRepository.save(reservation);
 
-        /*
-         * For a single-capacity room, reserve it immediately.
-         * Shared-room handling can be improved later.
-         */
-        if (room.getCapacity() == 1) {
-            room.setStatus(RoomStatus.RESERVED);
-        }
-
-        roomRepository.save(room);
-
-        return reservationRepository.save(reservation);
+        occupancyService.refresh(room);
+        return saved;
     }
 
     public Reservation rejectReservation(Long id) {
@@ -142,9 +132,7 @@ public class ReservationService {
         Reservation reservation = getReservationById(id);
 
         if (reservation.getStatus() != ReservationStatus.PENDING) {
-            throw new RuntimeException(
-                    "Only pending reservations can be rejected"
-            );
+            throw ApiErrors.badRequest("Only pending reservations can be rejected");
         }
 
         reservation.setStatus(ReservationStatus.REJECTED);
@@ -168,18 +156,12 @@ public class ReservationService {
                     "This reservation already has a lease. Ask the landlord to terminate the lease instead.");
         }
 
-        if (reservation.getStatus() == ReservationStatus.APPROVED) {
-            Room room = reservation.getRoom();
-
-            if (room.getCurrentOccupants() < room.getCapacity()) {
-                room.setStatus(RoomStatus.AVAILABLE);
-                roomRepository.save(room);
-            }
-        }
-
         reservation.setStatus(ReservationStatus.CANCELLED);
+        Reservation saved = reservationRepository.save(reservation);
 
-        return reservationRepository.save(reservation);
+        // Frees the bed it was holding (if it was approved).
+        occupancyService.refresh(reservation.getRoom());
+        return saved;
     }
 
     public List<Reservation> getReservationsByTenant(Long tenantId) {

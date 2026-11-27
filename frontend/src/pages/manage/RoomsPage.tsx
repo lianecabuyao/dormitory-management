@@ -86,7 +86,7 @@ export function RoomsPage() {
                       </td>
                       <td>{r.type}</td>
                       <td>
-                        <Occupancy used={r.currentOccupants} total={r.capacity} />
+                        <Occupancy used={r.currentOccupants} held={r.heldBeds} total={r.capacity} />
                       </td>
                       <td className="num">{money(r.monthlyRate)}</td>
                       <td>
@@ -112,7 +112,8 @@ export function RoomsPage() {
   )
 }
 
-function Occupancy({ used, total }: { used: number; total: number }) {
+/** Moved-in tenants out of total beds, plus beds held by approved reservations. */
+function Occupancy({ used, held, total }: { used: number; held: number; total: number }) {
   const pct = total > 0 ? Math.min(100, (used / total) * 100) : 0
   return (
     <div className="occupancy">
@@ -121,6 +122,7 @@ function Occupancy({ used, total }: { used: number; total: number }) {
       </div>
       <span className="small">
         {used} / {total}
+        {held > 0 && <span className="muted"> · {held} held</span>}
       </span>
     </div>
   )
@@ -143,8 +145,10 @@ function RoomForm({
     type: room?.type ?? 'Single',
     capacity: String(room?.capacity ?? 1),
     monthlyRate: String(room?.monthlyRate ?? ''),
-    status: room?.status ?? ('AVAILABLE' as RoomStatus),
+    // Staff only choose "open" or "under maintenance"; Reserved/Occupied follow the beds automatically.
+    status: (room?.status === 'MAINTENANCE' ? 'MAINTENANCE' : 'AVAILABLE') as RoomStatus,
   })
+  const bedsInUse = room ? room.currentOccupants + room.heldBeds : 0
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -181,11 +185,14 @@ function RoomForm({
               ))}
             </datalist>
           </Field>
-          <Field label="Capacity (beds)">
+          <Field
+            label="Capacity (beds)"
+            hint={bedsInUse > 0 ? `${bedsInUse} bed(s) are occupied or held, so it can't go lower.` : undefined}
+          >
             <input
               required
               type="number"
-              min={Math.max(1, room?.currentOccupants ?? 1)}
+              min={Math.max(1, bedsInUse)}
               value={form.capacity}
               onChange={(e) => setForm({ ...form, capacity: e.target.value })}
             />
@@ -200,17 +207,19 @@ function RoomForm({
               onChange={(e) => setForm({ ...form, monthlyRate: e.target.value })}
             />
           </Field>
-          {room && (
-            <Field label="Status">
-              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as RoomStatus })}>
-                {ROOM_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {label(s)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
+          <Field
+            label="Availability"
+            hint={
+              room && room.status !== 'MAINTENANCE'
+                ? `Currently ${label(room.status).toLowerCase()}. Reserved and Occupied are set automatically from the beds.`
+                : 'Rooms under maintenance are hidden from tenants.'
+            }
+          >
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as RoomStatus })}>
+              <option value="AVAILABLE">Open for reservations</option>
+              <option value="MAINTENANCE">Under maintenance</option>
+            </select>
+          </Field>
         </div>
         <div className="row-actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>

@@ -1,7 +1,9 @@
 package com.dormisync.dormitory_management.Service;
 
+import com.dormisync.dormitory_management.DTO.ChangePasswordRequest;
 import com.dormisync.dormitory_management.DTO.LoginRequest;
 import com.dormisync.dormitory_management.DTO.RegisterRequest;
+import com.dormisync.dormitory_management.DTO.UpdateProfileRequest;
 import com.dormisync.dormitory_management.Entity.User;
 import com.dormisync.dormitory_management.Enums.UserRole;
 import com.dormisync.dormitory_management.Repository.UserRepository;
@@ -83,6 +85,41 @@ public class AuthService {
             return true;
         }
         return false;
+    }
+
+    public User getUser(Long id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+    }
+
+    /** Name and contact number only; email and role can only be changed by an admin. */
+    public User updateProfile(Long userId, UpdateProfileRequest request) {
+        if (isBlank(request.firstName()) || isBlank(request.lastName())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "First and last name are required");
+        }
+        User user = getUser(userId);
+        user.setFirstName(request.firstName().trim());
+        user.setLastName(request.lastName().trim());
+        user.setContactNumber(isBlank(request.contactNumber()) ? null : request.contactNumber().trim());
+        return userRepository.save(user);
+    }
+
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        if (isBlank(request.currentPassword()) || isBlank(request.newPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter your current password and a new password");
+        }
+        if (request.newPassword().length() < 6) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New password must be at least 6 characters");
+        }
+        User user = getUser(userId);
+        if (!passwordMatches(user, request.currentPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Your current password is incorrect");
+        }
+        if (request.currentPassword().equals(request.newPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The new password must be different from the current one");
+        }
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
     }
 
     private static boolean isBlank(String s) {

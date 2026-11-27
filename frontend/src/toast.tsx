@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
-import { errorMessage } from './hooks'
+import { errorMessage, notifyDataChanged } from './hooks'
 
 type ToastKind = 'success' | 'error'
 interface Toast {
@@ -64,6 +64,7 @@ export function useAction() {
       setBusy(true)
       try {
         await action()
+        notifyDataChanged()
         if (successText) notify('success', successText)
         return true
       } catch (e) {

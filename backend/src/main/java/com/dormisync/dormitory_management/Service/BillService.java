@@ -69,12 +69,40 @@ public class BillService {
                 ? lease.getEndDate()
                 : start.plusMonths(MONTHS_WHEN_NO_END_DATE);
 
+        return billRepository.saveAll(buildBills(lease, 0, end));
+    }
+
+    /**
+     * Lease renewal: adds bills for the extra months up to the new end date.
+     * If the old last month was cut short by the old end date, it is extended too.
+     */
+    @Transactional
+    public List<Bill> extendBills(Lease lease, LocalDate newEnd) {
+        List<Bill> existing = getBillsByLease(lease.getId());
+        if (existing.isEmpty()) {
+            return generateBills(lease);
+        }
+
+        Bill last = existing.get(existing.size() - 1);
+        LocalDate fullMonthEnd = lease.getStartDate().plusMonths(last.getMonthNumber()).minusDays(1);
+        if (last.getPeriodEnd().isBefore(fullMonthEnd)) {
+            last.setPeriodEnd(fullMonthEnd.isAfter(newEnd) ? newEnd : fullMonthEnd);
+            billRepository.save(last);
+        }
+
+        return billRepository.saveAll(buildBills(lease, last.getMonthNumber(), newEnd));
+    }
+
+    /** Bills for months firstIndex, firstIndex+1, ... (0 = first month) that start before `end`. */
+    private List<Bill> buildBills(Lease lease, int firstIndex, LocalDate end) {
+        LocalDate start = lease.getStartDate();
         List<Bill> bills = new ArrayList<>();
 
-        for (int i = 0; i < MAX_MONTHS; i++) {
+        for (int i = firstIndex; i < MAX_MONTHS; i++) {
             // Always count from the start date so Jan 31 -> Feb 28 -> Mar 31 doesn't drift.
             LocalDate periodStart = start.plusMonths(i);
 
+            // A lease always gets at least its first month.
             if (i > 0 && !periodStart.isBefore(end)) {
                 break;
             }
@@ -95,7 +123,7 @@ public class BillService {
             bills.add(bill);
         }
 
-        return billRepository.saveAll(bills);
+        return bills;
     }
 
     /** Returns the lease's bills, creating them first if the lease has none yet. */

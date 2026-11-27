@@ -1,6 +1,7 @@
 package com.dormisync.dormitory_management.Entity;
 
 import com.dormisync.dormitory_management.Enums.PaymentStatus;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 
@@ -17,6 +18,37 @@ public class Payment {
     @ManyToOne
     @JoinColumn(name = "lease_id", nullable = false)
     private Lease lease;
+
+    /**
+     * Receipt screenshot/photo/PDF the tenant attached, stored privately in
+     * uploads/payment-proofs and downloaded through GET /api/payments/{id}/proof.
+     */
+    @JsonIgnore
+    private String proofFileName;
+
+    @JsonIgnore
+    private String proofContentType;
+
+    /** Sent to the frontend as "hasProof". */
+    public boolean isHasProof() {
+        return proofFileName != null;
+    }
+
+    public String getProofFileName() {
+        return proofFileName;
+    }
+
+    public void setProofFileName(String proofFileName) {
+        this.proofFileName = proofFileName;
+    }
+
+    public String getProofContentType() {
+        return proofContentType;
+    }
+
+    public void setProofContentType(String proofContentType) {
+        this.proofContentType = proofContentType;
+    }
 
     /** The month this payment is for. Null only for payments made before billing existed. */
     @ManyToOne

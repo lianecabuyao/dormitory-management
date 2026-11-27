@@ -16,6 +16,7 @@ export function LeasesPage() {
   const bills = useLoad(() => api.bills.list())
   const { run, busy } = useAction()
   const [filter, setFilter] = useState<Filter>('ALL')
+  const [renewing, setRenewing] = useState<Lease | null>(null)
 
   const counts: Partial<Record<Filter, number>> = { ALL: leases.data?.length ?? 0 }
   for (const l of leases.data ?? []) counts[l.status] = (counts[l.status] ?? 0) + 1
@@ -59,6 +60,18 @@ export function LeasesPage() {
           </div>
         )}
       </Card>
+
+      {renewing && (
+        <RenewLeaseCard
+          key={renewing.id}
+          lease={renewing}
+          onClose={() => setRenewing(null)}
+          onRenewed={() => {
+            setRenewing(null)
+            void reloadAll()
+          }}
+        />
+      )}
 
       <Tabs value={filter} options={FILTERS} onChange={setFilter} counts={counts} />
 
@@ -107,6 +120,11 @@ export function LeasesPage() {
                           ) : (
                             <span className="muted small">Waiting for first month's payment</span>
                           ))}
+                        {l.status === 'ACTIVE' && (
+                          <button type="button" className="btn btn-small" disabled={busy} onClick={() => setRenewing(l)}>
+                            Renew
+                          </button>
+                        )}
                         {(l.status === 'ACTIVE' || l.status === 'PENDING') && (
                           <button type="button" className="btn btn-small btn-danger-ghost" disabled={busy} onClick={() => void terminate(l)}>
                             Terminate
@@ -196,5 +214,51 @@ function CreateLeaseRow({ reservation, onCreated }: { reservation: Reservation; 
         Create lease
       </button>
     </form>
+  )
+}
+
+/** Extends an active lease. The extra months get monthly bills at the lease's current rent. */
+function RenewLeaseCard({ lease, onClose, onRenewed }: { lease: Lease; onClose: () => void; onRenewed: () => void }) {
+  const { run, busy } = useAction()
+  const currentEnd = lease.endDate ?? isoDate()
+  const [end, setEnd] = useState(addMonths(currentEnd, DEFAULT_LEASE_MONTHS))
+
+  // Same month counting as the backend: whole lease from the start date.
+  const extraMonths = Math.max(0, monthsBetween(lease.startDate, end) - monthsBetween(lease.startDate, currentEnd))
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const ok = await run(
+      () => api.leases.renew(lease.id, end),
+      `Lease renewed until ${date(end)}. ${extraMonths} monthly ${extraMonths === 1 ? 'bill was' : 'bills were'} added.`,
+    )
+    if (ok) onRenewed()
+  }
+
+  return (
+    <Card title={`Renew ${fullName(lease.tenant)}'s lease · Room ${lease.room.roomNumber}`}>
+      <form className="lease-row" onSubmit={(e) => void submit(e)}>
+        <div className="lease-row-who">
+          <div className="muted small">Current period</div>
+          <strong>
+            {date(lease.startDate)} – {date(lease.endDate)}
+          </strong>
+        </div>
+        <Field
+          label="New end date"
+          hint={extraMonths > 0 ? `Adds ${extraMonths} monthly ${extraMonths === 1 ? 'bill' : 'bills'} of ${money(lease.monthlyRent)}` : undefined}
+        >
+          <input required type="date" min={addMonths(currentEnd, 1)} value={end} onChange={(e) => setEnd(e.target.value)} />
+        </Field>
+        <div className="row-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy || extraMonths === 0}>
+            {busy ? 'Renewing…' : 'Renew lease'}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Card>
   )
 }
