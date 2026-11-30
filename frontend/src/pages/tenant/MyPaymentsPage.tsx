@@ -1,42 +1,68 @@
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { ProofButton } from '../../components/ProofButton'
-import { ListState, PageHeader, StatusBadge } from '../../components/ui'
-import { billLabel, dateTime, money } from '../../format'
+import { ListState, Notice, PageHeader, StatusBadge } from '../../components/ui'
+import { date, dateTime, money } from '../../format'
 import { useLoad } from '../../hooks'
 import { useCurrentUser } from '../../session'
+import type { Payment } from '../../types'
 
 export function MyPaymentsPage() {
   const user = useCurrentUser()
   const payments = useLoad(() => api.payments.byTenant(user.id), [user.id])
 
-  const totalPaid = (payments.data ?? []).filter((p) => p.status === 'PAID').reduce((sum, p) => sum + p.amount, 0)
+  const all = payments.data ?? []
+  const paid = all.filter((p) => p.status === 'PAID')
+  const pending = all.filter((p) => p.status === 'PENDING')
+  const totalPaid = paid.reduce((sum, p) => sum + p.amount, 0)
+
+  const subtitle =
+    all.length === 0
+      ? 'Your rent payment history.'
+      : `${money(totalPaid)} confirmed across ${paid.length} ${paid.length === 1 ? 'payment' : 'payments'}` +
+        (pending.length > 0 ? ` · ${pending.length} waiting for confirmation` : '') +
+        '.'
+
+  // A failed payment only matters if the tenant hasn't paid that month again since.
+  const failedUnresolved = all.filter(
+    (p) =>
+      p.status === 'FAILED' &&
+      !all.some((q) => q.id > p.id && q.bill?.id === p.bill?.id && (q.status === 'PAID' || q.status === 'PENDING')),
+  )
 
   return (
     <>
       <PageHeader
         title="My payments"
-        subtitle={payments.data?.length ? `Total confirmed: ${money(totalPaid)}` : 'Your rent payment history.'}
+        subtitle={subtitle}
         actions={
           <Link to="/my/leases" className="btn btn-primary">
             Pay rent
           </Link>
         }
       />
-      <ListState state={payments} empty="No payments yet.">
+
+      {failedUnresolved.length > 0 && (
+        <Notice tone="red">
+          {failedUnresolved.length === 1 ? 'One payment was' : `${failedUnresolved.length} payments were`} marked as failed
+          by the office. Check the details and <Link to="/my/leases">pay that month again</Link>.
+        </Notice>
+      )}
+
+      <ListState state={payments} empty="No payments yet. Pay your rent from My lease and it will show up here.">
         {(list) => (
           <div className="table-wrap">
-            <table>
+            <table className="payments-table">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Room</th>
                   <th>For</th>
                   <th className="num">Amount</th>
                   <th>Method</th>
-                  <th>Reference</th>
-                  <th>Receipt</th>
+                  <th>Date</th>
                   <th>Status</th>
+                  <th>
+                    <span className="sr-only">Receipt</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -44,17 +70,28 @@ export function MyPaymentsPage() {
                   .sort((a, b) => b.id - a.id)
                   .map((p) => (
                     <tr key={p.id}>
-                      <td>{dateTime(p.paymentDate)}</td>
-                      <td>Room {p.lease.room.roomNumber}</td>
-                      <td>{p.bill ? billLabel(p.bill) : '—'}</td>
-                      <td className="num">{money(p.amount)}</td>
-                      <td>{p.paymentMethod ?? '—'}</td>
-                      <td className="mono">{p.referenceNumber ?? '—'}</td>
                       <td>
-                        <ProofButton payment={p} />
+                        <strong>{p.bill ? `Month ${p.bill.monthNumber}` : 'Rent'}</strong>
+                        <div className="muted small">
+                          Room {p.lease.room.roomNumber}
+                          {p.bill && ` · ${date(p.bill.periodStart)} – ${date(p.bill.periodEnd)}`}
+                        </div>
+                      </td>
+                      <td className="num">
+                        <strong>{money(p.amount)}</strong>
+                      </td>
+                      <td>
+                        {p.paymentMethod ?? '—'}
+                        {p.referenceNumber && <div className="muted small mono">Ref {p.referenceNumber}</div>}
+                      </td>
+                      <td>
+                        <PaymentDate payment={p} />
                       </td>
                       <td>
                         <StatusBadge status={p.status} />
+                      </td>
+                      <td className="actions">
+                        <ProofButton payment={p} />
                       </td>
                     </tr>
                   ))}
@@ -65,4 +102,24 @@ export function MyPaymentsPage() {
       </ListState>
     </>
   )
+}
+
+function PaymentDate({ payment: p }: { payment: Payment }) {
+  if (p.status === 'PAID' && p.paymentDate) {
+    return (
+      <>
+        {date(p.paymentDate)}
+        <div className="muted small">Confirmed</div>
+      </>
+    )
+  }
+  if (p.submittedAt) {
+    return (
+      <>
+        {dateTime(p.submittedAt)}
+        <div className="muted small">Submitted</div>
+      </>
+    )
+  }
+  return <span className="muted">—</span>
 }

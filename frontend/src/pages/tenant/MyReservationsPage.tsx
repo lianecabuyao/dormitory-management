@@ -1,103 +1,203 @@
 import { Link } from 'react-router-dom'
 import { api } from '../../api'
-import { ListState, PageHeader, StatusBadge } from '../../components/ui'
-import { dateTime, money } from '../../format'
+import { JourneyTracker, journeySteps } from '../../components/Journey'
+import { RoomCover } from '../../components/RoomPhotos'
+import { ErrorBox, Loading, PageHeader, StatusBadge } from '../../components/ui'
+import { useConfirm } from '../../confirm'
+import { date, dateTime, money } from '../../format'
 import { useLoad } from '../../hooks'
 import { useCurrentUser } from '../../session'
 import { useAction } from '../../toast'
-import type { Lease, Reservation } from '../../types'
+import type { Bill, Lease, Reservation } from '../../types'
 
-/** What happens next for this reservation, based on its status and its lease (if any). */
-function nextStep(r: Reservation, lease: Lease | undefined): string {
+interface Entry {
+  reservation: Reservation
+  lease: Lease | undefined
+}
+
+/** A reservation still in progress (or the one the tenant lives under now). */
+function isCurrent({ reservation: r, lease }: Entry): boolean {
+  if (lease) return lease.status === 'PENDING' || lease.status === 'ACTIVE'
+  return r.status === 'PENDING' || r.status === 'APPROVED'
+}
+
+/** One sentence for the history list. */
+function outcome({ reservation: r, lease }: Entry): string {
   if (r.remarks) return r.remarks
-  if (lease) {
-    switch (lease.status) {
-      case 'PENDING':
-        return 'Lease prepared. Pay your first month on My lease to move in.'
-      case 'ACTIVE':
-        return 'You have moved in. Your lease is active.'
-      case 'EXPIRED':
-        return 'Your lease has ended.'
-      case 'TERMINATED':
-        return 'Your lease was terminated.'
-    }
-  }
-  switch (r.status) {
-    case 'PENDING':
-      return 'Waiting for admin review'
-    case 'APPROVED':
-      return 'Approved, waiting for your lease to be prepared'
-    case 'REJECTED':
-      return 'Not approved'
-    case 'CANCELLED':
-      return 'Cancelled'
-  }
+  if (lease?.status === 'EXPIRED') return `Lived here until ${date(lease.endDate)}`
+  if (lease?.status === 'TERMINATED') return 'Lease was terminated'
+  if (r.status === 'REJECTED') return 'Not approved by the admin'
+  if (r.status === 'CANCELLED') return 'Cancelled'
+  return ''
 }
 
 export function MyReservationsPage() {
   const user = useCurrentUser()
   const state = useLoad(async () => {
-    const [reservations, leases] = await Promise.all([api.reservations.byTenant(user.id), api.leases.byTenant(user.id)])
-    return reservations
+    const [reservations, leases, bills] = await Promise.all([
+      api.reservations.byTenant(user.id),
+      api.leases.byTenant(user.id),
+      api.bills.byTenant(user.id),
+    ])
+    const entries: Entry[] = reservations
       .sort((a, b) => b.id - a.id)
       .map((reservation) => ({ reservation, lease: leases.find((l) => l.reservation?.id === reservation.id) }))
+    return { entries, bills }
   }, [user.id])
   const { run, busy } = useAction()
+  const ask = useConfirm()
 
-  const cancel = async (id: number) => {
-    if (!window.confirm('Cancel this reservation?')) return
-    if (await run(() => api.reservations.cancel(id), 'Reservation cancelled.')) await state.reload()
+  const cancel = async (r: Reservation) => {
+    const ok = await ask({
+      title: 'Cancel this reservation?',
+      message: (
+        <>
+          Your reservation for <strong>Room {r.room.roomNumber}</strong> will be cancelled. You can reserve a room again
+          afterwards.
+        </>
+      ),
+      confirmText: 'Cancel reservation',
+      cancelText: 'Keep reservation',
+      danger: true,
+    })
+    if (!ok) return
+    if (await run(() => api.reservations.cancel(r.id), 'Reservation cancelled.')) await state.reload()
   }
+
+  const header = <PageHeader title="My reservations" subtitle="Follow your room request from reservation to move-in." />
+
+  if (state.loading && !state.data) return (<>{header}<Loading /></>)
+  if (state.error || !state.data) {
+    return (
+      <>
+        {header}
+        <ErrorBox message={state.error ?? 'Could not load your reservations'} onRetry={() => void state.reload()} />
+      </>
+    )
+  }
+
+  const { entries, bills } = state.data
+  const current = entries.find(isCurrent)
+  const history = entries.filter((e) => e !== current)
 
   return (
     <>
-      <PageHeader title="My reservations" subtitle="Track the rooms you've asked to reserve." />
-      <ListState state={state} empty="You haven't reserved a room yet.">
-        {(list) => (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Room</th>
-                  <th>Monthly rate</th>
-                  <th>Requested</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {list.map(({ reservation: r, lease }) => (
-                  <tr key={r.id}>
-                    <td>
-                      <strong>Room {r.room.roomNumber}</strong>
-                      <div className="muted small">{r.room.type}</div>
-                    </td>
-                    <td>{money(r.room.monthlyRate)}</td>
-                    <td>{dateTime(r.reservationDate)}</td>
-                    <td>
-                      <StatusBadge status={r.status} />
-                      <div className="muted small">{nextStep(r, lease)}</div>
-                    </td>
-                    <td className="actions">
-                      {lease ? (
-                        <Link to="/my/leases" className="btn btn-small">
-                          View lease
-                        </Link>
-                      ) : (
-                        (r.status === 'PENDING' || r.status === 'APPROVED') && (
-                          <button type="button" className="btn btn-small btn-danger-ghost" disabled={busy} onClick={() => void cancel(r.id)}>
-                            Cancel
-                          </button>
-                        )
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {header}
+
+      {current ? (
+        <CurrentReservation entry={current} bills={bills} busy={busy} onCancel={() => void cancel(current.reservation)} />
+      ) : (
+        <section className="card empty-cta">
+          <h2>No reservation in progress</h2>
+          <p className="muted">Browse the available rooms and reserve one. An admin will review your request.</p>
+          <Link to="/rooms/available" className="btn btn-primary">
+            Find a room
+          </Link>
+        </section>
+      )}
+
+      {history.length > 0 && (
+        <section className="card">
+          <div className="card-head">
+            <h2>History</h2>
+            <span className="muted small">{history.length} earlier {history.length === 1 ? 'request' : 'requests'}</span>
           </div>
-        )}
-      </ListState>
+          <ul className="history-list">
+            {history.map((e) => (
+              <li key={e.reservation.id}>
+                <div>
+                  <strong>Room {e.reservation.room.roomNumber}</strong>
+                  <span className="muted small">
+                    {' '}
+                    · {e.reservation.room.type} · {money(e.reservation.room.monthlyRate)}/month
+                  </span>
+                  <div className="muted small">
+                    Requested {dateTime(e.reservation.reservationDate)}
+                    {outcome(e) ? ` · ${outcome(e)}` : ''}
+                  </div>
+                </div>
+                <StatusBadge status={e.lease && e.lease.status !== 'PENDING' ? e.lease.status : e.reservation.status} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
+  )
+}
+
+function CurrentReservation({
+  entry,
+  bills,
+  busy,
+  onCancel,
+}: {
+  entry: Entry
+  bills: Bill[]
+  busy: boolean
+  onCancel: () => void
+}) {
+  const { reservation: r, lease } = entry
+  const steps = journeySteps(r, lease, bills)
+  const current = steps.find((s) => s.state === 'current')
+  const first = lease ? bills.find((b) => b.lease.id === lease.id && b.monthNumber === 1) : undefined
+
+  // The one thing to do next, with a button when there is something to click.
+  let next: { text: string; action?: { to: string; label: string } }
+  if (!lease && r.status === 'PENDING') {
+    next = { text: 'An admin is reviewing your request. You will see the result here.' }
+  } else if (!lease) {
+    next = { text: 'Approved! The landlord is preparing your lease. Check back soon.' }
+  } else if (lease.status === 'ACTIVE') {
+    next = { text: 'You have moved in. Your lease and monthly bills are on My lease.', action: { to: '/my/leases', label: 'View my lease' } }
+  } else if (first?.status === 'UNPAID') {
+    next = {
+      text: `Your lease is ready. Pay your first month (${money(first.amount)}) so the landlord can move you in.`,
+      action: { to: '/my/leases', label: 'Pay first month' },
+    }
+  } else if (first?.status === 'PENDING') {
+    next = { text: 'Your first payment is waiting for the landlord to confirm it.', action: { to: '/my/payments', label: 'View payment' } }
+  } else {
+    next = { text: 'Your first month is paid. The landlord will activate your lease on your move-in day.', action: { to: '/my/leases', label: 'View my lease' } }
+  }
+
+  return (
+    <section className="card current-reservation">
+      <div className="current-head">
+        <RoomCover room={r.room} className="room-cover current-photo" />
+        <div className="current-info">
+          <span className="eyebrow">{lease?.status === 'ACTIVE' ? 'Your room' : 'Current reservation'}</span>
+          <h2>
+            Room {r.room.roomNumber} <span className="muted">· {r.room.type}</span>
+          </h2>
+          <div className="muted">
+            {money(r.room.monthlyRate)} / month · requested {dateTime(r.reservationDate)}
+          </div>
+          {current && (
+            <div className="current-step">
+              Now: <strong>{current.label}</strong> <span className="muted">— {current.detail}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <JourneyTracker steps={steps} />
+
+      <div className="next-action">
+        <p>{next.text}</p>
+        <div className="row-actions">
+          {!lease && (
+            <button type="button" className="btn btn-danger-ghost" disabled={busy} onClick={onCancel}>
+              Cancel reservation
+            </button>
+          )}
+          {next.action && (
+            <Link to={next.action.to} className="btn btn-primary">
+              {next.action.label}
+            </Link>
+          )}
+        </div>
+      </div>
+    </section>
   )
 }

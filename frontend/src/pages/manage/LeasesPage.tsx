@@ -4,6 +4,7 @@ import { api } from '../../api'
 import { Card, ErrorBox, Field, ListState, Loading, PageHeader, StatusBadge, Tabs } from '../../components/ui'
 import { addMonths, date, fullName, isoDate, money, monthsBetween } from '../../format'
 import { useLoad } from '../../hooks'
+import { useConfirm } from '../../confirm'
 import { useAction } from '../../toast'
 import type { Bill, Lease, LeaseStatus, Reservation } from '../../types'
 
@@ -15,6 +16,7 @@ export function LeasesPage() {
   const reservations = useLoad(() => api.reservations.list())
   const bills = useLoad(() => api.bills.list())
   const { run, busy } = useAction()
+  const ask = useConfirm()
   const [filter, setFilter] = useState<Filter>('ALL')
   const [renewing, setRenewing] = useState<Lease | null>(null)
 
@@ -37,7 +39,19 @@ export function LeasesPage() {
   }
 
   const terminate = async (l: Lease) => {
-    if (!window.confirm(`Terminate ${fullName(l.tenant)}'s lease for room ${l.room.roomNumber}?`)) return
+    const ok = await ask({
+      title: 'Terminate this lease?',
+      message: (
+        <>
+          <strong>{fullName(l.tenant)}</strong>'s lease for <strong>Room {l.room.roomNumber}</strong> will end now. Months
+          that haven't started are cancelled; months already due are still owed.
+        </>
+      ),
+      confirmText: 'Terminate lease',
+      cancelText: 'Keep lease',
+      danger: true,
+    })
+    if (!ok) return
     if (await run(() => api.leases.terminate(l.id), 'Lease terminated.')) await reloadAll()
   }
 
@@ -170,12 +184,56 @@ function RentProgress({ bills }: { bills: Bill[] }) {
 }
 
 const DEFAULT_LEASE_MONTHS = 6
+const LENGTH_PRESETS = [
+  { months: 3, label: '3 months' },
+  { months: 6, label: '6 months' },
+  { months: 12, label: '1 year' },
+]
 
+function initials(u: { firstName: string; lastName: string }): string {
+  return `${u.firstName.charAt(0)}${u.lastName.charAt(0)}`.toUpperCase()
+}
+
+/** "3 months / 6 months / 1 year" shortcuts; the active one is highlighted. */
+function LengthPresets({
+  from,
+  end,
+  onPick,
+  prefix = '',
+}: {
+  from: string
+  end: string
+  onPick: (months: number) => void
+  prefix?: string
+}) {
+  return (
+    <div className="chip-group" role="group" aria-label="Lease length">
+      {LENGTH_PRESETS.map((p) => {
+        const active = Boolean(from) && end === addMonths(from, p.months)
+        return (
+          <button
+            key={p.months}
+            type="button"
+            className={active ? 'chip active' : 'chip'}
+            aria-pressed={active}
+            onClick={() => onPick(p.months)}
+          >
+            {prefix}
+            {p.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Turns an approved reservation into a lease: pick the dates, review the bills, create. */
 function CreateLeaseRow({ reservation, onCreated }: { reservation: Reservation; onCreated: () => void }) {
   const { run, busy } = useAction()
   const [start, setStart] = useState(isoDate())
   const [end, setEnd] = useState(addMonths(isoDate(), DEFAULT_LEASE_MONTHS))
   const months = monthsBetween(start, end)
+  const rate = reservation.room.monthlyRate
 
   const changeStart = (value: string) => {
     // Keep the lease length the same when the start date moves.
@@ -194,25 +252,60 @@ function CreateLeaseRow({ reservation, onCreated }: { reservation: Reservation; 
   }
 
   return (
-    <form className="lease-row" onSubmit={(e) => void submit(e)}>
-      <div className="lease-row-who">
-        <strong>{fullName(reservation.tenant)}</strong>
-        <div className="muted small">
-          Room {reservation.room.roomNumber} · {money(reservation.room.monthlyRate)}/month
+    <form className="lease-draft" onSubmit={(e) => void submit(e)}>
+      <div className="lease-draft-head">
+        <div className="lease-draft-who">
+          <span className="avatar" aria-hidden="true">
+            {initials(reservation.tenant)}
+          </span>
+          <div>
+            <strong>{fullName(reservation.tenant)}</strong>
+            <div className="muted small">
+              {reservation.tenant.email} · reserved {date(reservation.reservationDate)}
+            </div>
+          </div>
+        </div>
+        <div className="lease-draft-room">
+          <strong>
+            Room {reservation.room.roomNumber} <span className="muted">· {reservation.room.type}</span>
+          </strong>
+          <div className="muted small">{money(rate)} / month</div>
         </div>
       </div>
-      <Field label="Start date">
-        <input required type="date" value={start} onChange={(e) => changeStart(e.target.value)} />
-      </Field>
-      <Field
-        label="End date"
-        hint={months > 0 ? `${months} monthly ${months === 1 ? 'bill' : 'bills'} of ${money(reservation.room.monthlyRate)}` : undefined}
-      >
-        <input required type="date" min={addMonths(start, 1)} value={end} onChange={(e) => setEnd(e.target.value)} />
-      </Field>
-      <button type="submit" className="btn btn-primary" disabled={busy}>
-        Create lease
-      </button>
+
+      <div className="lease-draft-body">
+        <div className="lease-draft-length">
+          <span className="field-label">Lease length</span>
+          <LengthPresets from={start} end={end} onPick={(n) => setEnd(addMonths(start, n))} />
+        </div>
+        <div className="lease-draft-dates">
+          <Field label="Start date (move-in)">
+            <input required type="date" value={start} onChange={(e) => changeStart(e.target.value)} />
+          </Field>
+          <Field label="End date">
+            <input required type="date" min={addMonths(start, 1)} value={end} onChange={(e) => setEnd(e.target.value)} />
+          </Field>
+        </div>
+      </div>
+
+      <div className="lease-draft-foot">
+        <p className="lease-draft-summary">
+          {months > 0 ? (
+            <>
+              <strong>
+                {months} monthly {months === 1 ? 'bill' : 'bills'}
+              </strong>{' '}
+              of {money(rate)} · {money(rate * months)} total
+              <span className="muted"> · first payment due {date(start)}, needed before move-in</span>
+            </>
+          ) : (
+            <span className="muted">Choose an end date after the start date.</span>
+          )}
+        </p>
+        <button type="submit" className="btn btn-primary" disabled={busy || months === 0}>
+          {busy ? 'Creating…' : 'Create lease'}
+        </button>
+      </div>
     </form>
   )
 }
@@ -236,29 +329,66 @@ function RenewLeaseCard({ lease, onClose, onRenewed }: { lease: Lease; onClose: 
   }
 
   return (
-    <Card title={`Renew ${fullName(lease.tenant)}'s lease · Room ${lease.room.roomNumber}`}>
-      <form className="lease-row" onSubmit={(e) => void submit(e)}>
-        <div className="lease-row-who">
-          <div className="muted small">Current period</div>
-          <strong>
-            {date(lease.startDate)} – {date(lease.endDate)}
-          </strong>
+    <form className="lease-draft lease-draft-renew" onSubmit={(e) => void submit(e)}>
+      <div className="lease-draft-head">
+        <div className="lease-draft-who">
+          <span className="avatar" aria-hidden="true">
+            {initials(lease.tenant)}
+          </span>
+          <div>
+            <strong>Renew lease · {fullName(lease.tenant)}</strong>
+            <div className="muted small">
+              Room {lease.room.roomNumber} · currently {date(lease.startDate)} – {date(lease.endDate)}
+            </div>
+          </div>
         </div>
-        <Field
-          label="New end date"
-          hint={extraMonths > 0 ? `Adds ${extraMonths} monthly ${extraMonths === 1 ? 'bill' : 'bills'} of ${money(lease.monthlyRent)}` : undefined}
-        >
-          <input required type="date" min={addMonths(currentEnd, 1)} value={end} onChange={(e) => setEnd(e.target.value)} />
-        </Field>
+        <div className="lease-draft-room">
+          <strong>{money(lease.monthlyRent)} / month</strong>
+          <div className="muted small">Rent stays the same</div>
+        </div>
+      </div>
+
+      <div className="lease-draft-body">
+        <div className="lease-draft-length">
+          <span className="field-label">Extend by</span>
+          <LengthPresets from={currentEnd} end={end} onPick={(n) => setEnd(addMonths(currentEnd, n))} prefix="+" />
+        </div>
+        <div className="lease-draft-dates">
+          <Field label="Current end date">
+            <input type="date" value={currentEnd} readOnly disabled />
+          </Field>
+          <Field label="New end date">
+            <input required type="date" min={addMonths(currentEnd, 1)} value={end} onChange={(e) => setEnd(e.target.value)} />
+          </Field>
+        </div>
+      </div>
+
+      <div className="lease-draft-foot">
+        <p className="lease-draft-summary">
+          {extraMonths > 0 ? (
+            <>
+              <strong>
+                Adds {extraMonths} monthly {extraMonths === 1 ? 'bill' : 'bills'}
+              </strong>{' '}
+              of {money(lease.monthlyRent)} · {money(lease.monthlyRent * extraMonths)} more
+              <span className="muted">
+                {' '}
+                · new period {date(lease.startDate)} – {date(end)}
+              </span>
+            </>
+          ) : (
+            <span className="muted">Choose a new end date after the current one.</span>
+          )}
+        </p>
         <div className="row-actions">
-          <button type="submit" className="btn btn-primary" disabled={busy || extraMonths === 0}>
-            {busy ? 'Renewing…' : 'Renew lease'}
-          </button>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
+          <button type="submit" className="btn btn-primary" disabled={busy || extraMonths === 0}>
+            {busy ? 'Renewing…' : 'Renew lease'}
+          </button>
         </div>
-      </form>
-    </Card>
+      </div>
+    </form>
   )
 }

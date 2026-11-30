@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { api } from '../api'
 import { errorMessage } from '../hooks'
+import { useConfirm } from '../confirm'
 import { useAction } from '../toast'
 import type { Room, RoomPhoto } from '../types'
 import { ErrorBox, Loading } from './ui'
@@ -132,6 +133,7 @@ export function PhotoGallery({ room, onClose }: { room: Room; onClose: () => voi
 /** Upload photos, pick the cover and delete photos. Shown inside the Edit room form. */
 export function RoomPhotoEditor({ room, onChanged }: { room: Room; onChanged: () => void }) {
   const { run, busy } = useAction()
+  const ask = useConfirm()
   const [photos, setPhotos] = useState<RoomPhoto[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -169,7 +171,14 @@ export function RoomPhotoEditor({ room, onChanged }: { room: Room; onChanged: ()
   }
 
   const remove = async (p: RoomPhoto) => {
-    if (!window.confirm('Delete this photo?')) return
+    const ok = await ask({
+      title: 'Delete this photo?',
+      message: p.cover ? 'This is the cover photo. The next photo will become the cover.' : "This can't be undone.",
+      confirmText: 'Delete photo',
+      cancelText: 'Keep photo',
+      danger: true,
+    })
+    if (!ok) return
     await apply(() => api.rooms.removePhoto(room.id, p.id), 'Photo deleted.')
   }
 

@@ -95,7 +95,7 @@ a {
 
 .shell {
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 240px minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -127,6 +127,11 @@ a {
   background: var(--primary);
   color: #fff;
   font-weight: 700;
+}
+
+.brand-mark svg {
+  width: 72%;
+  height: 72%;
 }
 
 .brand-name {
@@ -165,23 +170,108 @@ a {
 }
 
 .who {
-  padding: 12px;
-  border-radius: var(--radius);
-  background: var(--surface-2);
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.who-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.who-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 0.8rem;
+}
+
+.who-text {
+  min-width: 0;
 }
 
 .who-name {
   font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .who-role {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: var(--muted);
-  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.who-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.who-link svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--muted);
+}
+
+.who-link:hover {
+  background: var(--surface-2);
+}
+
+.who-link.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.who-link.active svg {
+  color: var(--primary);
+}
+
+.who-signout:hover,
+.who-signout:hover svg {
+  color: var(--red-fg);
+}
+
+.who-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .content {
@@ -217,7 +307,8 @@ a {
 
 @media (max-width: 800px) {
   .shell {
-    grid-template-columns: 1fr;
+    /* minmax(0, …) lets the column shrink to the screen instead of growing to fit wide content. */
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sidebar {
@@ -242,13 +333,32 @@ a {
   .who {
     margin-left: auto;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    padding: 6px 10px;
+    gap: 6px 10px;
+    padding: 6px 8px;
+    max-width: 100%;
   }
 
   .who-role {
-    margin: 0;
+    display: none;
+  }
+
+  .who-avatar {
+    width: 30px;
+    height: 30px;
+  }
+
+  .who-links {
+    flex-direction: row;
+    padding: 0 0 0 8px;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+
+  .who-link {
+    width: auto;
+    padding: 6px 8px;
   }
 
   .content {
@@ -584,23 +694,148 @@ textarea:focus {
   border-top: 1px solid var(--border);
 }
 
-.lease-row {
-  display: grid;
-  grid-template-columns: minmax(180px, 1.4fr) 1fr 1fr auto;
-  align-items: end;
-  gap: 12px;
-  padding: 12px;
+/* ---------- Lease draft (create / renew lease) ---------- */
+
+.lease-draft {
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  background: var(--surface);
+}
+
+/* The renew form stands on its own above the table. */
+.lease-draft-renew {
+  margin-bottom: 16px;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.lease-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lease-draft-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.lease-draft-room {
+  text-align: right;
+}
+
+.lease-draft-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: start;
+  gap: 16px 24px;
+  padding: 16px;
+}
+
+.lease-draft-length {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lease-draft-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--primary);
+}
+
+.chip.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.lease-draft-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.lease-draft-summary {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.lease-draft-foot .row-actions {
+  margin: 0;
 }
 
 @media (max-width: 800px) {
-  .lease-row {
-    grid-template-columns: 1fr 1fr;
+  .lease-draft-body {
+    grid-template-columns: 1fr;
   }
 
-  .lease-row-who {
-    grid-column: 1 / -1;
+  .lease-draft-room {
+    text-align: left;
+  }
+}
+
+@media (max-width: 480px) {
+  .lease-draft-dates {
+    grid-template-columns: 1fr;
+  }
+
+  .lease-draft-foot .btn {
+    width: 100%;
   }
 }
 
@@ -1230,4 +1465,1159 @@ textarea:focus {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ---------- Confirmation modal ---------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 32, 0.45);
+  animation: modal-fade 0.12s ease-out;
+}
+
+.modal {
+  width: min(420px, 100%);
+  padding: 22px 22px 18px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 20px 50px rgba(15, 23, 32, 0.25);
+  animation: modal-pop 0.14s ease-out;
+}
+
+.modal h2 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+
+.modal-message {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.modal-message strong {
+  color: var(--text);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.btn-danger {
+  border-color: var(--red-fg);
+  background: var(--red-fg);
+  color: #fff;
+}
+
+/* Same specificity as .btn:hover, and declared later, so the light-grey hover never applies here. */
+.btn-danger:hover:not(:disabled) {
+  border-color: #84190f;
+  background: #84190f;
+  color: #fff;
+}
+
+@keyframes modal-fade {
+  from { opacity: 0; }
+}
+
+@keyframes modal-pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal {
+    animation: none;
+  }
+}
+
+/* ---------- Dashboard ---------- */
+
+:root {
+  /* Bed meter: three steps of one green (validated: chroma + CVD separation pass;
+     the light step is low-contrast, so every bar also has a written figure + legend). */
+  --bed-occupied: #0e7a5a;
+  --bed-held: #4fc092;
+  --bed-free: #dff1e9;
+}
+
+.tile {
+  gap: 4px;
+}
+
+.tile-value {
+  margin-top: 2px;
+  line-height: 1.15;
+}
+
+.tile-of {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tile-detail {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.tile-alert {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.tile .bed-meter {
+  margin: 8px 0 4px;
+}
+
+.bed-meter {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bed-free);
+}
+
+.bed-meter > span {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.bed-meter-occupied {
+  background: var(--bed-occupied);
+}
+
+.bed-meter-held {
+  background: var(--bed-held);
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.dash-grid > .card {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dash-footnote {
+  margin-top: 12px;
+}
+
+/* Needs attention */
+.todo-text {
+  flex: 1;
+}
+
+.todo-arrow {
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.todo li a:hover .todo-arrow,
+.todo li a:focus-visible .todo-arrow {
+  opacity: 1;
+}
+
+.todo-count-urgent {
+  background: var(--red-bg);
+  color: var(--red-fg);
+}
+
+.todo-clear {
+  margin: 10px 4px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.all-clear {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+}
+
+.all-clear-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--green-bg);
+  color: var(--green-fg);
+  font-weight: 700;
+}
+
+/* Room occupancy (meter list) */
+.meter-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.meter-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatch-occupied {
+  background: var(--bed-occupied);
+}
+
+.swatch-held {
+  background: var(--bed-held);
+}
+
+.swatch-free {
+  background: var(--bed-free);
+  box-shadow: inset 0 0 0 1px #c3e3d5;
+}
+
+.meter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meter-list li {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(80px, 1.6fr) 92px;
+  align-items: center;
+  gap: 12px;
+}
+
+.meter-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meter-figure {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.meter-maintenance {
+  color: var(--amber-fg);
+  font-weight: 600;
+}
+
+/* Narrow: the bar drops under the name. */
+@media (max-width: 480px) {
+  .meter-list li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .meter-list li .bed-meter,
+  .meter-list li .meter-maintenance {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* ---------- Rooms page ---------- */
+
+.list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.search-input {
+  width: min(260px, 100%);
+}
+
+.rooms-table td {
+  vertical-align: middle;
+}
+
+.rooms-table .room-thumb {
+  width: 64px;
+  height: 48px;
+}
+
+.clickable-row {
+  cursor: pointer;
+}
+
+.clickable-row:hover td {
+  background: #fafbfc;
+}
+
+.occupancy-cell {
+  min-width: 200px;
+}
+
+.occupancy-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.occupancy-line .bed-meter {
+  flex: 1;
+  max-width: 140px;
+}
+
+.occupancy-figure {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.occupancy-who {
+  margin-top: 4px;
+}
+
+/* ---------- Side panel ---------- */
+
+.panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(15, 23, 32, 0.35);
+  animation: modal-fade 0.12s ease-out;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  height: 100%;
+  background: var(--surface);
+  box-shadow: -12px 0 40px rgba(15, 23, 32, 0.18);
+  animation: panel-in 0.18s ease-out;
+}
+
+@keyframes panel-in {
+  from { transform: translateX(24px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .panel-backdrop {
+    animation: none;
+  }
+}
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-head h2 {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+}
+
+.panel-head p {
+  margin: 0;
+}
+
+.panel-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.panel-close {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.panel-close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.panel-close:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 22px 22px;
+}
+
+.panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-section:last-child {
+  border-bottom: 0;
+}
+
+.panel-section h3 {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.panel-section .field-hint {
+  margin: 0;
+}
+
+.panel-section .photo-grid {
+  margin-top: 0;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.panel-foot .row-actions {
+  margin: 0;
+}
+
+/* Confirmations opened from the panel must sit above it. */
+.modal-backdrop {
+  z-index: 250;
+}
+
+.form-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 480px) {
+  .form-grid.two {
+    grid-template-columns: 1fr;
+  }
+
+  .panel-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+/* ₱ in front of the rate */
+.input-prefix {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.input-prefix:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.input-prefix > span {
+  padding: 0 4px 0 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.input-prefix input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.input-prefix input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* − 2 + */
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  width: fit-content;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.stepper button {
+  width: 40px;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.stepper button:hover:not(:disabled) {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.stepper input {
+  width: 64px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  text-align: center;
+  font-weight: 600;
+  -moz-appearance: textfield;
+}
+
+.stepper input::-webkit-outer-spin-button,
+.stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Open / Under maintenance */
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.segment {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.segment .small {
+  color: var(--muted);
+}
+
+.segment:hover {
+  border-color: var(--primary);
+}
+
+.segment.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.segment.active strong {
+  color: var(--primary);
+}
+
+.segment:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tenant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tenant-list li {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* ---------- Tenant: journey tracker ---------- */
+
+.journey {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  text-align: center;
+}
+
+/* connecting line to the previous step */
+.journey-step + .journey-step::before {
+  content: '';
+  position: absolute;
+  top: 15px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+  z-index: 0;
+}
+
+.journey-step.done + .journey-step::before,
+.journey-step.done + .journey-step.current::before {
+  background: var(--primary);
+}
+
+.journey-dot {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.journey-step.done .journey-dot {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.journey-step.current .journey-dot {
+  border-color: var(--primary);
+  color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+.journey-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.3;
+}
+
+.journey-text .small {
+  color: var(--muted);
+}
+
+.journey-step.upcoming .journey-text strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.journey-step.current .journey-text strong {
+  color: var(--primary);
+}
+
+@media (max-width: 720px) {
+  .journey {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .journey-step {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+    text-align: left;
+  }
+
+  .journey-step + .journey-step::before {
+    top: -14px;
+    left: 15px;
+    right: auto;
+    width: 2px;
+    height: 14px;
+  }
+}
+
+/* ---------- Tenant: shared bits ---------- */
+
+.eyebrow {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.empty-cta {
+  align-items: flex-start;
+}
+
+.empty-cta h2 {
+  margin: 0;
+}
+
+.empty-cta p {
+  margin: 0 0 12px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.history-list li:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+/* ---------- Tenant: My reservations ---------- */
+
+.current-reservation {
+  gap: 22px;
+}
+
+.current-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.current-photo {
+  flex: none;
+  width: 168px;
+  border-radius: 10px;
+}
+
+.current-info h2 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+
+.current-step {
+  margin-top: 10px;
+}
+
+.next-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.next-action p {
+  flex: 1 1 280px;
+  margin: 0;
+}
+
+.next-action .row-actions {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .current-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .current-photo {
+    width: 100%;
+  }
+}
+
+/* ---------- Tenant: My lease ---------- */
+
+.lease-hero {
+  display: grid;
+  grid-template-columns: minmax(200px, 300px) 1fr;
+  gap: 24px;
+  align-items: center;
+}
+
+.lease-hero-photo .room-cover {
+  border-radius: 10px;
+}
+
+.lease-hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.lease-hero-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lease-hero-title h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.lease-facts dd {
+  font-size: 1.05rem;
+}
+
+.rent-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rent-progress-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+@media (max-width: 720px) {
+  .lease-hero {
+    grid-template-columns: 1fr;
+  }
+}
+
+.next-payment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 18px 20px;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+}
+
+.next-payment > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.next-payment-title {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.next-payment-title .muted {
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.next-payment.tone-red-soft {
+  border-color: var(--red-fg);
+  background: var(--red-bg);
+}
+
+.next-payment.tone-red-soft .eyebrow {
+  color: var(--red-fg);
+}
+
+.next-payment.tone-green-soft {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.next-payment.tone-green-soft .next-payment-title {
+  font-size: 1.05rem;
+}
+
+/* table inside a card: no second border/shadow */
+.table-wrap.flat {
+  border: 0;
+  box-shadow: none;
+  margin: 0 -4px;
+}
+
+.row-next td {
+  background: var(--primary-soft);
+}
+
+/* ---------- Payment dialog ---------- */
+
+.modal-wide {
+  width: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.modal-wide h2,
+.modal-wide .modal-message {
+  margin: 0;
+}
+
+.modal-wide .modal-actions {
+  margin-top: 4px;
+}
+
+.dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px;
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dropzone:hover,
+.dropzone:focus-within {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.dropzone.has-file {
+  border-style: solid;
+  border-color: var(--primary);
+}
+
+/* The real file input covers the box, so clicking or dropping a file anywhere works. */
+.dropzone input[type='file'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* ---------- Payments page ---------- */
+
+.payments-table td {
+  vertical-align: middle;
+}
+
+td.actions > * + * {
+  margin-left: 6px;
+}
+
+/* ---------- Tenant maintenance ---------- */
+
+.report-form-top {
+  grid-template-columns: minmax(160px, 220px) 1fr;
+}
+
+.static-field {
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.report-form .field-hint {
+  text-align: right;
+}
+
+.report-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.maintenance-table td {
+  vertical-align: middle;
+}
+
+@media (max-width: 640px) {
+  .report-form-top {
+    grid-template-columns: 1fr;
+  }
+
+  .report-form-foot .btn {
+    width: 100%;
+  }
+}
+
+/* ---------- Users, billing, reservations tables ---------- */
+
+.users-table td,
+.billing-table td,
+.reservations-table td {
+  vertical-align: middle;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.user-cell .avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  font-size: 0.75rem;
+}
+
+.maintenance-table td.issue {
+  max-width: 360px;
+}
+
+/* ---------- Maintenance details dialog ---------- */
+
+.link-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-title:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.link-title:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.issue-modal {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.issue-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.issue-modal-head h2 {
+  overflow-wrap: anywhere;
+}
+
+.issue-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.issue-facts dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.issue-facts dd {
+  margin: 2px 0 0;
+}
+
+.issue-description {
+  margin: 6px 0 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
 }

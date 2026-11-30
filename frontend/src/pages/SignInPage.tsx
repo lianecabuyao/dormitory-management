@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { BrandMark } from '../components/BrandMark'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { Field } from '../components/ui'
@@ -40,9 +41,7 @@ export function SignInPage({ portal }: { portal: Portal }) {
       <div className="auth-column">
         <form className="auth-card" onSubmit={(e) => void submit(e)}>
           <div className="brand brand-large">
-            <span className="brand-mark" aria-hidden="true">
-              D
-            </span>
+            <BrandMark />
             <span className="brand-name">DormiSync</span>
           </div>
           <h1>{title}</h1>

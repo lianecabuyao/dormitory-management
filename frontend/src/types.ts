@@ -88,7 +88,10 @@ export interface Payment {
   bill: BillSummary | null
   tenant: User
   amount: number
+  /** When staff confirmed it (null until then). */
   paymentDate: string | null
+  /** When the tenant submitted it (null for payments made before this was recorded). */
+  submittedAt: string | null
   paymentMethod: string | null
   status: PaymentStatus
   referenceNumber: string | null

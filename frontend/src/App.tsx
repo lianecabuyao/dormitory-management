@@ -16,6 +16,7 @@ import { MyLeasesPage } from './pages/tenant/MyLeasesPage'
 import { MyMaintenancePage } from './pages/tenant/MyMaintenancePage'
 import { MyPaymentsPage } from './pages/tenant/MyPaymentsPage'
 import { MyReservationsPage } from './pages/tenant/MyReservationsPage'
+import { ConfirmProvider } from './confirm'
 import { homeFor, SessionProvider, useSession } from './session'
 import { ToastProvider } from './toast'
 import type { UserRole } from './types'
@@ -39,6 +40,7 @@ function HomeRedirect() {
 export default function App() {
   return (
     <ToastProvider>
+      <ConfirmProvider>
       <SessionProvider>
         <BrowserRouter>
           <Routes>
@@ -85,6 +87,7 @@ export default function App() {
           </Routes>
         </BrowserRouter>
       </SessionProvider>
+      </ConfirmProvider>
     </ToastProvider>
   )
 }

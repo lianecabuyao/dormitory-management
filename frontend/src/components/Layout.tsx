@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BrandMark } from './BrandMark'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { fullName, label } from '../format'
@@ -87,9 +88,7 @@ export function Layout() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            D
-          </span>
+          <BrandMark />
           <span className="brand-name">DormiSync</span>
         </div>
 
@@ -114,22 +113,42 @@ export function Layout() {
         </nav>
 
         <div className="who">
-          <div className="who-name">{fullName(user)}</div>
-          <div className="who-role">{label(user.role)}</div>
-          <NavLink to="/account" className="btn btn-ghost btn-small">
-            My account
-          </NavLink>
-          <button
-            type="button"
-            className="btn btn-ghost btn-small"
-            onClick={() => {
-              const loginPath = loginPathFor(user.role)
-              signOut()
-              navigate(loginPath)
-            }}
-          >
-            Sign out
-          </button>
+          <div className="who-head">
+            <span className="avatar who-avatar" aria-hidden="true">
+              {user.firstName.charAt(0)}
+              {user.lastName.charAt(0)}
+            </span>
+            <div className="who-text">
+              <div className="who-name">{fullName(user)}</div>
+              <div className="who-role" title={user.email}>
+                {label(user.role)} · {user.email}
+              </div>
+            </div>
+          </div>
+          <div className="who-links">
+            <NavLink to="/account" className="who-link">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="7" r="3.2" />
+                <path d="M3.8 16.5c.9-3 3.4-4.6 6.2-4.6s5.3 1.6 6.2 4.6" />
+              </svg>
+              My account
+            </NavLink>
+            <button
+              type="button"
+              className="who-link who-signout"
+              onClick={() => {
+                const loginPath = loginPathFor(user.role)
+                signOut()
+                navigate(loginPath)
+              }}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" />
+                <path d="M12 6.5 15.5 10 12 13.5M15.5 10H8" />
+              </svg>
+              Sign out
+            </button>
+          </div>
         </div>
       </aside>
 

@@ -63,7 +63,15 @@ public class Payment {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal amount;
 
+    /** When staff confirmed the payment (null until then). */
     private LocalDateTime paymentDate;
+
+    /** When the tenant submitted the payment. Null for payments made before this was recorded. */
+    private LocalDateTime submittedAt;
+
+    public LocalDateTime getSubmittedAt() {
+        return submittedAt;
+    }
 
     private String paymentMethod;
 
@@ -81,6 +89,9 @@ public class Payment {
 
         if (status == null) {
             status = PaymentStatus.PENDING;
+        }
+        if (submittedAt == null) {
+            submittedAt = LocalDateTime.now();
         }
     }
 

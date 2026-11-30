@@ -6,6 +6,7 @@ import { ListState, Notice, PageHeader } from '../../components/ui'
 import { money } from '../../format'
 import { useLoad } from '../../hooks'
 import { useCurrentUser } from '../../session'
+import { useConfirm } from '../../confirm'
 import { useAction } from '../../toast'
 import type { Room } from '../../types'
 
@@ -17,6 +18,7 @@ export function BrowseRoomsPage() {
     return { reservations, leases }
   }, [user.id])
   const { run, busy } = useAction()
+  const ask = useConfirm()
   const [viewing, setViewing] = useState<Room | null>(null)
 
   // One room per tenant (the backend enforces the same rule).
@@ -29,6 +31,23 @@ export function BrowseRoomsPage() {
   const canReserve = Boolean(mine.data) && !openLease && !openReservation
 
   const reserve = async (room: Room) => {
+    const confirmed = await ask({
+      title: `Reserve Room ${room.roomNumber}?`,
+      message: (
+        <>
+          <strong>
+            {room.type} room · {money(room.monthlyRate)} / month
+          </strong>
+          <br />
+          An admin will review your request. While it's waiting you can't reserve another room, but you can cancel it on
+          My reservations.
+        </>
+      ),
+      confirmText: 'Reserve room',
+      cancelText: 'Not now',
+    })
+    if (!confirmed) return
+
     const ok = await run(
       () => api.reservations.create(user.id, room.id),
       `Reservation for room ${room.roomNumber} submitted. An admin will review it.`,
