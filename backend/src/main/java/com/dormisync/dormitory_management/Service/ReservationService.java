@@ -108,7 +108,7 @@ public class ReservationService {
 
         Reservation reservation = getReservationById(id);
 
-        if (reservation.getStatus() != ReservationStatus.PENDING) {
+        if (!reservation.getStatus().canChangeTo(ReservationStatus.APPROVED)) {
             throw ApiErrors.badRequest("Only pending reservations can be approved");
         }
 
@@ -131,7 +131,7 @@ public class ReservationService {
 
         Reservation reservation = getReservationById(id);
 
-        if (reservation.getStatus() != ReservationStatus.PENDING) {
+        if (!reservation.getStatus().canChangeTo(ReservationStatus.REJECTED)) {
             throw ApiErrors.badRequest("Only pending reservations can be rejected");
         }
 
@@ -144,8 +144,7 @@ public class ReservationService {
 
         Reservation reservation = getReservationById(id);
 
-        if (reservation.getStatus() != ReservationStatus.PENDING
-                && reservation.getStatus() != ReservationStatus.APPROVED) {
+        if (!reservation.getStatus().canChangeTo(ReservationStatus.CANCELLED)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only pending or approved reservations can be cancelled");
         }

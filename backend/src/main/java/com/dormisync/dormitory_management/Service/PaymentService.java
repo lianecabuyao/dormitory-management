@@ -4,6 +4,8 @@ import com.dormisync.dormitory_management.Entity.Bill;
 import com.dormisync.dormitory_management.Entity.Payment;
 import com.dormisync.dormitory_management.Enums.BillStatus;
 import com.dormisync.dormitory_management.Enums.PaymentStatus;
+import com.dormisync.dormitory_management.PaymentMethod.PaymentMethodFactory;
+import com.dormisync.dormitory_management.PaymentMethod.PaymentMethodStrategy;
 import com.dormisync.dormitory_management.Repository.BillRepository;
 import com.dormisync.dormitory_management.Repository.PaymentRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -64,9 +66,8 @@ public class PaymentService {
         if (billId == null) {
             throw badRequest("Choose which month you are paying for");
         }
-        if (paymentMethod == null || paymentMethod.isBlank()) {
-            throw badRequest("Payment method is required");
-        }
+        // Factory + Strategy: get the rules for the chosen payment method (see PaymentMethod package).
+        PaymentMethodStrategy method = PaymentMethodFactory.create(paymentMethod);
 
         Bill bill = billService.getBillById(billId);
 
@@ -77,11 +78,10 @@ public class PaymentService {
             case UNPAID -> { }
         }
 
-        // Non-cash payments need proof (a screenshot of the GCash/bank transfer, or a receipt photo).
-        boolean cash = paymentMethod.trim().equalsIgnoreCase("Cash");
+        // Each payment method decides whether a receipt is required.
         boolean hasProof = proof != null && !proof.isEmpty();
-        if (!cash && !hasProof) {
-            throw badRequest("Please attach a screenshot or photo of your receipt as proof of payment");
+        if (method.requiresProof() && !hasProof) {
+            throw badRequest(method.missingProofMessage());
         }
         String proofType = hasProof
                 ? FileTypes.check(proof, FileTypes.IMAGES_AND_PDF, "JPG, PNG or WebP images and PDF files")
@@ -92,7 +92,7 @@ public class PaymentService {
         payment.setLease(bill.getLease());
         payment.setTenant(bill.getLease().getTenant());
         payment.setAmount(bill.getAmount());
-        payment.setPaymentMethod(paymentMethod.trim());
+        payment.setPaymentMethod(method.getName());
         payment.setReferenceNumber(
                 referenceNumber == null || referenceNumber.isBlank() ? null : referenceNumber.trim());
         payment.setStatus(PaymentStatus.PENDING);

@@ -46,21 +46,62 @@ public class UserService {
         return userRepository.save(user);
     }
 
-    public User updateUser(Long id, User updatedUser) {
+    /**
+     * An admin edits another user's account.
+     * - Admins edit their own account from My account, not here.
+     * - The email must stay unique.
+     * - Staff can switch between ADMIN and LANDLORD, but a tenant can't become staff
+     *   (or the reverse), because their reservations, leases and bills belong to a tenant.
+     * - The password only changes when a new one is given.
+     */
+    public User updateUser(Long id, User updatedUser, Long currentUserId) {
+
+        if (id.equals(currentUserId)) {
+            throw ApiErrors.badRequest("Edit your own account from My account");
+        }
 
         User user = getUserById(id);
 
-        user.setFirstName(updatedUser.getFirstName());
-        user.setLastName(updatedUser.getLastName());
-        user.setEmail(updatedUser.getEmail());
-        // Password is optional on update; leave it unchanged when not provided.
-        if (updatedUser.getPassword() != null && !updatedUser.getPassword().isBlank()) {
-            user.setPassword(passwordEncoder.encode(updatedUser.getPassword()));
+        String firstName = trimmed(updatedUser.getFirstName());
+        String lastName = trimmed(updatedUser.getLastName());
+        String email = trimmed(updatedUser.getEmail());
+        if (firstName == null || lastName == null || email == null) {
+            throw ApiErrors.badRequest("First name, last name and email are required");
         }
-        user.setContactNumber(updatedUser.getContactNumber());
-        user.setRole(updatedUser.getRole());
+
+        if (!email.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmail(email)) {
+            throw ApiErrors.conflict("Email already exists");
+        }
+
+        UserRole newRole = updatedUser.getRole() == null ? user.getRole() : updatedUser.getRole();
+        boolean wasTenant = user.getRole() == UserRole.TENANT;
+        boolean isTenant = newRole == UserRole.TENANT;
+        if (wasTenant != isTenant) {
+            throw ApiErrors.badRequest(wasTenant
+                    ? "A tenant account can't be changed into a staff account. Create a new staff account instead."
+                    : "A staff account can't be changed into a tenant account. Create a new tenant account instead.");
+        }
+
+        String newPassword = updatedUser.getPassword();
+        if (newPassword != null && !newPassword.isBlank()) {
+            if (newPassword.length() < 6) {
+                throw ApiErrors.badRequest("The new password must be at least 6 characters");
+            }
+            user.setPassword(passwordEncoder.encode(newPassword));
+        }
+
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        user.setEmail(email);
+        user.setContactNumber(trimmed(updatedUser.getContactNumber()));
+        user.setRole(newRole);
 
         return userRepository.save(user);
+    }
+
+    /** Trims text; blank becomes null. */
+    private static String trimmed(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     public void deleteUser(Long id) {

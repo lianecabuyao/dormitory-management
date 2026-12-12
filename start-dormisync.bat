@@ -36,6 +36,13 @@ echo  [OK] Java: %JAVA_HOME%
 rem ---------- 2. Node.js ----------
 where npm.cmd >nul 2>nul
 if not errorlevel 1 goto node_ok
+rem Node installed with fnm (Fast Node Manager) is only on the PATH after "fnm env" runs.
+where fnm >nul 2>nul
+if errorlevel 1 goto node_missing
+for /f "tokens=*" %%i in ('fnm env --shell cmd') do call %%i
+where npm.cmd >nul 2>nul
+if not errorlevel 1 goto node_ok
+:node_missing
 echo  [X] Node.js (npm) was not found. Install it from https://nodejs.org
 goto fail
 :node_ok

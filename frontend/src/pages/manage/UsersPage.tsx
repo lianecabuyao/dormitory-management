@@ -25,6 +25,7 @@ export function UsersPage() {
   const [filter, setFilter] = useState<Filter>('ALL')
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<User | null>(null)
 
   const all = users.data ?? []
   const counts: Partial<Record<Filter, number>> = { ALL: all.length }
@@ -127,9 +128,14 @@ export function UsersPage() {
                       </td>
                       <td className="actions">
                         {u.id !== me.id && (
-                          <button type="button" className="btn btn-small btn-danger-ghost" disabled={busy} onClick={() => void remove(u)}>
-                            Delete
-                          </button>
+                          <>
+                            <button type="button" className="btn btn-small" disabled={busy} onClick={() => setEditing(u)}>
+                              Edit
+                            </button>
+                            <button type="button" className="btn btn-small btn-danger-ghost" disabled={busy} onClick={() => void remove(u)}>
+                              Delete
+                            </button>
+                          </>
                         )}
                       </td>
                     </tr>
@@ -150,21 +156,39 @@ export function UsersPage() {
           }}
         />
       )}
+
+      {editing && (
+        <UserDialog
+          user={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            void users.reload()
+          }}
+        />
+      )}
     </>
   )
 }
 
-function UserDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+const STAFF_ROLES: UserRole[] = ['ADMIN', 'LANDLORD']
+
+/** Adds a new user, or edits `user` when one is given. */
+function UserDialog({ user, onClose, onSaved }: { user?: User; onClose: () => void; onSaved: () => void }) {
+  const editing = user !== undefined
   const { run, busy } = useAction()
   const firstInput = useRef<HTMLInputElement>(null)
   const [form, setForm] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
+    firstName: user?.firstName ?? '',
+    lastName: user?.lastName ?? '',
+    email: user?.email ?? '',
     password: '',
-    contactNumber: '',
-    role: 'TENANT' as UserRole,
+    contactNumber: user?.contactNumber ?? '',
+    role: user?.role ?? ('TENANT' as UserRole),
   })
+
+  // A tenant stays a tenant; staff can switch between Admin and Landlord.
+  const roleChoices: readonly UserRole[] = !editing ? USER_ROLES : user.role === 'TENANT' ? [] : STAFF_ROLES
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
@@ -181,10 +205,11 @@ function UserDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const ok = await run(
-      () => api.users.create({ ...form, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() }),
-      `${form.firstName.trim()} ${form.lastName.trim()} added.`,
-    )
+    const data = { ...form, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() }
+    const name = `${data.firstName} ${data.lastName}`
+    const ok = editing
+      ? await run(() => api.users.update(user.id, data), `${name} updated.`)
+      : await run(() => api.users.create(data), `${name} added.`)
     if (ok) onSaved()
   }
 
@@ -198,15 +223,28 @@ function UserDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
         onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => void submit(e)}
       >
-        <h2 id="user-title">Add user</h2>
-        <p className="modal-message">Share the temporary password with them. They can change it from My account after signing in.</p>
+        <h2 id="user-title">{editing ? `Edit ${user.firstName} ${user.lastName}` : 'Add user'}</h2>
+        <p className="modal-message">
+          {editing
+            ? 'Update their details. Leave the password empty to keep their current one.'
+            : 'Share the temporary password with them. They can change it from My account after signing in.'}
+        </p>
 
+        {roleChoices.length === 0 ? (
+          <div className="field">
+            <span className="field-label">Role</span>
+            <span>
+              <StatusBadge status={form.role} />
+            </span>
+            <span className="field-hint">Tenant accounts can't be changed into staff accounts.</span>
+          </div>
+        ) : (
         <div className="field">
           <span className="field-label" id="role-label">
             Role
           </span>
           <div className="chip-group" role="radiogroup" aria-labelledby="role-label">
-            {USER_ROLES.map((r) => (
+            {roleChoices.map((r) => (
               <button
                 key={r}
                 type="button"
@@ -221,6 +259,7 @@ function UserDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
           </div>
           <span className="field-hint">{ROLE_HELP[form.role]}</span>
         </div>
+        )}
 
         <div className="form-grid two">
           <Field label="First name">
@@ -241,9 +280,12 @@ function UserDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
               onChange={(e) => setForm({ ...form, contactNumber: e.target.value })}
             />
           </Field>
-          <Field label="Temporary password" hint="At least 6 characters">
+          <Field
+            label={editing ? 'New password (optional)' : 'Temporary password'}
+            hint={editing ? 'Leave empty to keep the current password' : 'At least 6 characters'}
+          >
             <input
-              required
+              required={!editing}
               type="password"
               minLength={6}
               autoComplete="new-password"
@@ -258,7 +300,7 @@ function UserDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
             Cancel
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Adding…' : 'Add user'}
+            {editing ? (busy ? 'Saving…' : 'Save changes') : busy ? 'Adding…' : 'Add user'}
           </button>
         </div>
       </form>

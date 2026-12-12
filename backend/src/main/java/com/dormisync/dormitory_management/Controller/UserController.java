@@ -40,7 +40,7 @@ public class UserController {
             @PathVariable Long id,
             @RequestBody User user) {
 
-        return userService.updateUser(id, user);
+        return userService.updateUser(id, user, currentUser.id());
     }
 
     @DeleteMapping("/{id}")

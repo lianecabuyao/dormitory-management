@@ -137,6 +137,8 @@ export const api = {
     list: () => get<User[]>('/users'),
     byRole: (role: UserRole) => get<User[]>(`/users/role/${role}`),
     create: (user: NewUser) => post<User>('/users', user),
+    /** Leave password empty to keep the current one. */
+    update: (id: number, user: NewUser) => put<User>(`/users/${id}`, user),
     remove: (id: number) => del(`/users/${id}`),
   },
   rooms: {

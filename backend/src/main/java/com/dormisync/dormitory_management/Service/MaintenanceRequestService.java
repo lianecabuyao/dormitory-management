@@ -104,7 +104,7 @@ public class MaintenanceRequestService {
     public MaintenanceRequest startRequest(Long id) {
         MaintenanceRequest request = getRequestById(id);
 
-        if (request.getStatus() != MaintenanceStatus.PENDING) {
+        if (!request.getStatus().canChangeTo(MaintenanceStatus.IN_PROGRESS)) {
             throw badRequest("Only pending requests can be started");
         }
 
@@ -116,8 +116,7 @@ public class MaintenanceRequestService {
     public MaintenanceRequest resolveRequest(Long id) {
         MaintenanceRequest request = getRequestById(id);
 
-        if (request.getStatus() != MaintenanceStatus.PENDING
-                && request.getStatus() != MaintenanceStatus.IN_PROGRESS) {
+        if (!request.getStatus().canChangeTo(MaintenanceStatus.RESOLVED)) {
             throw badRequest("This request is already " + request.getStatus().name().toLowerCase());
         }
 
@@ -130,8 +129,7 @@ public class MaintenanceRequestService {
     public MaintenanceRequest cancelRequest(Long id) {
         MaintenanceRequest request = getRequestById(id);
 
-        if (request.getStatus() != MaintenanceStatus.PENDING
-                && request.getStatus() != MaintenanceStatus.IN_PROGRESS) {
+        if (!request.getStatus().canChangeTo(MaintenanceStatus.CANCELLED)) {
             throw badRequest("This request is already " + request.getStatus().name().toLowerCase());
         }
 
