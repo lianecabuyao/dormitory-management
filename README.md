@@ -82,9 +82,13 @@ DormiSync gives the dormitory one central system where the whole tenant journey 
   - Admins edit their own account from My account, so they can't accidentally remove their own admin access.
 - **Delete** users who have no reservations, leases or payments; admins can't delete their own account.
 
-### Dashboards
-- **Staff dashboard:** counts of pending reservations, payments waiting for confirmation, new maintenance requests, overdue bills and leases ready for move-in.
-- **Tenant dashboard:** the tenant's progress from reservation to move-in, upcoming bills and recent activity.
+### Staff Dashboard
+- Summary cards: bed occupancy, rooms with free beds, active leases and rent collected this month.
+- **Needs attention** list: pending reservations, payments waiting for confirmation, new maintenance requests, overdue bills and leases ready for move-in.
+- Room occupancy per room (occupied, held for an approved tenant, free), recent payments and open maintenance requests.
+
+### Tenant Progress Tracker
+- On **My reservations** and **My lease**, tenants see each step from reservation to move-in: Reserved → Approved → Lease prepared → First month paid → Moved in.
 
 ### Room Management
 - Add, edit and delete rooms (room number, type, capacity, monthly rate).
@@ -328,38 +332,53 @@ Sign in at `/admin`, then create landlord accounts from **Users**. Tenants regis
 
 ## Screenshots
 
-### Sign-in
-![Tenant sign-in](docs/screenshots/login.png)
+### Tenant Sign-in
+![Tenant sign-in](docs/screenshots/tenant-signin.png)
 
 ### Staff Dashboard
+Occupancy, active leases, rent collected, items that need attention and per-room bed usage.
+
 ![Staff dashboard](docs/screenshots/staff-dashboard.png)
 
 ### User Management
-![User management](docs/screenshots/users.png)
+Admins add, edit and delete users, filter by role and search.
+
+![User management](docs/screenshots/user-management.png)
 
 ### Room Management
-![Room management](docs/screenshots/rooms.png)
+Rooms with photos, bed occupancy, monthly rate and status.
+
+![Room management](docs/screenshots/room-management.png)
 
 ### Reservation Approval
-![Reservations](docs/screenshots/reservations.png)
+The admin approves or rejects pending reservations.
+
+![Reservation approval](docs/screenshots/reservation-approval.png)
 
 ### Lease Management
-![Leases](docs/screenshots/leases.png)
+Creating a lease from an approved reservation; the system previews the monthly bills it will generate.
 
-### Billing and Payment Confirmation
-![Payments](docs/screenshots/payments.png)
+![Lease management](docs/screenshots/lease-management.png)
 
-### Maintenance Requests
-![Maintenance](docs/screenshots/maintenance.png)
+### Tenant: Find a Room
+Available rooms with photos, rates and free beds. A tenant who already has a room is told they can't reserve another.
 
-### Tenant Dashboard
-![Tenant dashboard](docs/screenshots/tenant-dashboard.png)
+![Find a room](docs/screenshots/tenant-browse-rooms.png)
 
-### Tenant: Browse and Reserve Rooms
-![Browse rooms](docs/screenshots/browse-rooms.png)
+### Tenant: Pay Rent
+The progress tracker, the payment schedule and the payment dialog (GCash, Maya, bank transfer, card or cash, with an optional receipt for cash).
 
-### Tenant: Pay Rent with Proof of Payment
-![Pay rent](docs/screenshots/pay-rent.png)
+![Pay rent](docs/screenshots/tenant-pay-rent.png)
+
+### Tenant: Payment History
+Payments with their method, reference number and status after the landlord confirms them.
+
+![Payment history](docs/screenshots/tenant-payment-history.png)
+
+### Tenant: Report a Maintenance Issue
+Tenants report problems in the room they lease and follow the request's progress.
+
+![Maintenance request](docs/screenshots/tenant-maintenance-request.png)
 
 ---
 
